@@ -71,7 +71,7 @@ gradle --no-daemon -p /workspace/scratch/mobile/native-settings help
    raising minimum OS versions.
 
 The [workflow](../.github/workflows/mobile-probe.yml) uses a Linux runner with
-read-only repository permissions. It runs on relevant pull requests. Manual
+read-only repository permissions. It runs on relevant development branch pushes and pull requests. Manual
 dispatch works once the workflow is on the default branch. It receives no
 provider secrets or signing keys. Check remaining included minutes and the
 spending cap first. No hosted macOS runner is required.

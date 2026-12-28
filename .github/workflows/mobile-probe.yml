@@ -1,5 +1,10 @@
 name: Mobile build probe
 on:
+  push:
+    branches: [setup/mosaic-flutter]
+    paths:
+      - .github/workflows/mobile-probe.yml
+      - tools/mobile_probe/**
   workflow_dispatch:
   pull_request:
     paths:

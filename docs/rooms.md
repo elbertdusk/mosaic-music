@@ -113,7 +113,7 @@ PGBIN=/path/to/postgresql-17.12/bin tools/database/test.sh
 
 The backend workflow uses a lockfile for the Linux x64 CI binaries, including
 Deno 2.9.10 and a third-party PostgreSQL 17.12 distribution. It runs only on
-relevant pull requests or manual dispatch. No hosted project credentials are
+relevant setup branch pushes, pull requests or manual dispatch. No hosted project credentials are
 required.
 
 Run individual rollback SQL tests as postgres against an isolated test database.
