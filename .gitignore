@@ -1,0 +1,11 @@
+config/*.json
+!config/example.json
+.env*
+!.env.example
+*.keystore
+*.jks
+*.p8
+*.pem
+**/google-services.json
+**/GoogleService-Info.plist
+supabase/.temp/
