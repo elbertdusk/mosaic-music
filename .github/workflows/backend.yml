@@ -1,0 +1,42 @@
+name: Backend contracts
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/backend.yml
+      - tools/database/**
+      - supabase/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install pinned test binaries
+        run: |
+          ci="$RUNNER_TEMP/mosaic-backend"
+          mkdir -p "$ci"
+          cp tools/database/ci/package*.json "$ci/"
+          npm ci --prefix "$ci" --ignore-scripts --no-fund --no-audit
+          modules="$ci/node_modules"
+          node "$modules/@embedded-postgres/linux-x64/scripts/hydrate-symlinks.js"
+          echo "PGBIN=$modules/@embedded-postgres/linux-x64/native/bin" >> "$GITHUB_ENV"
+          echo "$modules/@deno/linux-x64-glibc" >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/pg-env"
+          "$RUNNER_TEMP/pg-env/bin/python" -m pip install 'psycopg[binary]==3.3.11'
+          echo "$RUNNER_TEMP/pg-env/bin" >> "$GITHUB_PATH"
+      - name: Check database contracts in a fresh Unix socket cluster
+        run: tools/database/test.sh
+      - name: Check Deno 2.9.10 Edge Functions
+        working-directory: supabase/functions
+        run: deno task check
