@@ -5,6 +5,8 @@ on:
     paths:
       - .github/workflows/backend.yml
       - tools/database/**
+      - tools/check_auth.py
+      - tools/test_check_auth.py
       - supabase/**
 
 permissions:
@@ -37,6 +39,8 @@ jobs:
           echo "$RUNNER_TEMP/pg-env/bin" >> "$GITHUB_PATH"
       - name: Check database contracts in a fresh Unix socket cluster
         run: tools/database/test.sh
+      - name: Check auth and metadata probes offline
+        run: python3 -B -m unittest discover -s tools -p 'test_check_auth.py'
       - name: Check Deno 2.9.10 Edge Functions
         working-directory: supabase/functions
         run: deno task check

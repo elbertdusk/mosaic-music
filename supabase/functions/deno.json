@@ -1,0 +1,13 @@
+{
+  "workspace": [
+    "./mosaic-media",
+    "./mosaic-upload",
+    "./mosaic-voice",
+    "./mosaic-worker",
+    "./tests"
+  ],
+  "tasks": {
+    "check": "deno fmt --check && deno lint && deno check --frozen mosaic-*/index.ts && deno test --frozen --allow-env=BUF_BIGINT_DISABLE tests"
+  },
+  "fmt": { "lineWidth": 100 }
+}

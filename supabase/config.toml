@@ -1,0 +1,15 @@
+project_id = "mosaic"
+
+[functions.mosaic-media]
+verify_jwt = true
+
+[functions.mosaic-voice]
+verify_jwt = true
+
+[functions.mosaic-upload]
+verify_jwt = true
+
+# Internal scheduler only. Handlers authenticate x-mosaic-worker before using
+# service credentials. A user JWT or API key alone cannot run a job.
+[functions.mosaic-worker]
+verify_jwt = false

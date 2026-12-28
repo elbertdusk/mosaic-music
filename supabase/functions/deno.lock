@@ -1,0 +1,62 @@
+{
+  "version": "5",
+  "specifiers": {
+    "npm:imagescript@4.5.1": "4.5.1",
+    "npm:jose@6.3.1": "6.3.1",
+    "npm:livekit-server-sdk@2.21.0": "2.21.0"
+  },
+  "npm": {
+    "@bufbuild/protobuf@1.10.1": {
+      "integrity": "sha512-wJ8ReQbHxsAfXhrf9ixl0aYbZorRuOWpBNzm8pL8ftmSxQx/wnJD5Eg861NwJU/czy2VXFIebCeZnZrI9rktIQ=="
+    },
+    "@livekit/protocol@1.56.0": {
+      "integrity": "sha512-HpC/MAyqfKLXZvQFjrtnQAOl809RUfAARxyThyrgACOvo4hh3oONOidHcwSqCT1MlyHtfWGqK7OnxnFVm93QAg==",
+      "dependencies": [
+        "@bufbuild/protobuf"
+      ]
+    },
+    "imagescript@4.5.1": {
+      "integrity": "sha512-7HNCyzrYe3MSsp3qB7Y29G75dizXpM/NAEnHvm6Hy4ch3OIo9/y+hUg517mDFsji+1PIU33OdyMAX0O2elDQVQ=="
+    },
+    "jose@5.10.0": {
+      "integrity": "sha512-s+3Al/p9g32Iq+oqXxkW//7jk2Vig6FF1CFqzVXoTUXt2qz89YWbL+OwS17NFYEvxC35n0FKeGO2LGYSxeM2Gg=="
+    },
+    "jose@6.3.1": {
+      "integrity": "sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg=="
+    },
+    "livekit-server-sdk@2.21.0": {
+      "integrity": "sha512-MFpS0he4ASy50GsXMIx+SLk1WmR8KsRx2OmJUFtCfEKdY2ieAjcWgqp/PvoVViS6bXaiI8XShiFDlWDkJzQWvA==",
+      "dependencies": [
+        "@bufbuild/protobuf",
+        "@livekit/protocol",
+        "jose@5.10.0"
+      ]
+    }
+  },
+  "workspace": {
+    "members": {
+      "mosaic-upload": {
+        "dependencies": [
+          "npm:imagescript@4.5.1"
+        ]
+      },
+      "mosaic-voice": {
+        "dependencies": [
+          "npm:livekit-server-sdk@2.21.0"
+        ]
+      },
+      "mosaic-worker": {
+        "dependencies": [
+          "npm:jose@6.3.1",
+          "npm:livekit-server-sdk@2.21.0"
+        ]
+      },
+      "tests": {
+        "dependencies": [
+          "npm:imagescript@4.5.1",
+          "npm:jose@6.3.1"
+        ]
+      }
+    }
+  }
+}
