@@ -192,3 +192,31 @@ python3 -B -m unittest discover -s tools -p 'test_check_auth.py'
 - [YouTube search](https://developers.google.com/youtube/v3/docs/search/list),
   [IFrame Player](https://developers.google.com/youtube/iframe_api_reference)
   and [FCM HTTP v1](https://firebase.google.com/docs/cloud-messaging/send/v1-api).
+
+## Worker scheduling
+
+[Prepare schedules](../supabase/operations/prepare_schedules.sql) is an optional
+operator script for the named development project only. It never runs through
+migrations. It prepares jobs in a single transaction with every job disabled.
+The local tests do not emulate the hosted Cron, Vault or HTTP extensions.
+
+1. Review the [scheduler documentation](https://supabase.com/docs/guides/functions/schedule-functions),
+   plan limits and worker permissions. Confirm development project identity,
+   existing jobs, extensions and the absence of client access to Vault and the
+   HTTP queue. Keep credentials out of Cron command text and logs.
+2. After authorization, enable Cron and pg_net if absent. Generate a dedicated
+   random worker credential and bind it under the same name in Vault and Edge
+   secrets. Avoid query strings or SQL literals. Ensure only trusted operators
+   can read request headers, inspect jobs or access database diagnostics.
+3. Run the preparation script once and confirm all three jobs are inactive.
+   If it stops, review permissions and existing schedules. Never overwrite
+   jobs or grant broader client access to make the check pass.
+4. Enable departures every minute only after testing the trusted disconnect
+   source. For voice, use immediate revocation plus the minute retry job only
+   after LiveKit rotation. An asynchronous retry alone is insufficient for
+   real-time enforcement. Authorize physical removal separately before
+   enabling cleanup every 15 minutes and its Edge flag. Jobs with no pending
+   work skip outgoing calls.
+5. Verify the first execution on disposable fixtures. Monitor failed deliveries,
+   provider limits, retained object versions and job backlog without logging
+   payloads. Disable the affected job and its Edge gate on failure.
