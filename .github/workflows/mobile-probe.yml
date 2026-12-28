@@ -1,0 +1,34 @@
+name: Mobile build probe
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/mobile-probe.yml
+      - tools/mobile_probe/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Flutter from the pinned official release
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Analyze, test and build an Android debug APK
+        run: tools/mobile_probe/run.sh android

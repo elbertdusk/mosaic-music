@@ -9,3 +9,21 @@ config/*.json
 **/google-services.json
 **/GoogleService-Info.plist
 supabase/.temp/
+
+# Local tooling, signing and machine-specific configuration
+__pycache__/
+.dart_tool/
+.flutter-plugins-dependencies
+.gradle/
+**/local.properties
+**/key.properties
+*.p12
+*.mobileprovision
+*.der
+*.apk
+*.aab
+*.ipa
+**/firebase_options.dart
+**/*service-account*.json
+**/*firebase-adminsdk*.json
+tools/mobile_probe/build/
