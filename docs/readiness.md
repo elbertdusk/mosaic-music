@@ -30,12 +30,12 @@ Feature depth and production risk are assessed separately.
 | 8 | Edge deployment parity | Pass | Five active handlers matched local deployed source files and gateway settings. |
 | 9 | Edge contract and failure handling | Pass | 23 Deno tests with synthetic providers passed, including rights and rotation gates. |
 | 10 | Worker scheduling and dispatch guards | Pass | Simulated extension tests verify inactive defaults, eligibility filtering, event shapes and duplicate protection. |
-| 11 | Configuration and repository checks | Pass | Four auth and six Firebase configuration tests, actionlint and redacted Gitleaks scans passed. |
+| 11 | Configuration and repository checks | Pass | Five authentication and iOS client setup checks, six Firebase configuration tests, actionlint and redacted Gitleaks scans passed. |
 | 12 | Native toolchain and dependency lock | Pass | Flutter 3.50.4, Dart 3.14.4 and the committed dependency lock resolved on hosted runners. Android uses Java 21. |
-| 13 | Flutter static analysis and automated tests | Pass | Hosted analysis passed with informational diagnostics. 13 Flutter tests cover callback parsing, config, navigation, debug setup, message privacy and themes. |
-| 14 | Android debug target | Pass | APK built. Signature and package ID checks passed. The ephemeral CI certificate is for debug use. |
-| 15 | iOS compile target | Pass | Unsigned iPhoneOS application built on macOS 26 and bundle ID verified. |
-| 16 | Google authentication on phones | Open | Confirm the Google OAuth web client, tester, redirect and provider settings. Verify sign-in, recovery, logout and resume on Android and iOS. |
+| 13 | Flutter static analysis and automated tests | Pass | On Android, 23 tests passed, including the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
+| 14 | Android debug target | Pass | 0.2.0+3 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
+| 15 | iOS compile target | Pass | Xcode 26.6 produced the unsigned iPhoneOS app and CI verified its bundle ID. |
+| 16 | Google authentication on phones | Open | Match the APK package and SHA-1 to the Android OAuth client. Confirm Web ID, iOS client, test user and Supabase audiences. Verify system selection, session exchange, recovery, logout and resume on both platforms. |
 | 17 | Hosted app with two identities | Open | Exercise actual Realtime delivery, social privacy, storage isolation and multi-activity rooms with two test users. |
 | 18 | Voice in a live room | Blocked | Revoke the previously exposed LiveKit pair, verify the replacement and test join, interruption, mute, kick and immediate removal. |
 | 19 | Authorized background music | Blocked | Confirm Audius terms, recording rights, grant expiry and listener access. Test audio focus, drift, background and lock screen controls. |
@@ -48,25 +48,33 @@ Feature depth and production risk are assessed separately.
 
 ## Verification evidence
 
-- [Latest backend workflow](https://github.com/elbertdusk/mosaic-music/actions/runs/52465204839) at `3370836`.
+- [Latest backend workflow](https://github.com/elbertdusk/mosaic-music/actions/runs/52516879065) at `7652076`.
   The local harness ran all 13 rollback SQL suites, three lock races,
-  schedule and event simulations, 23 Edge tests and 10 Python checks. The
+  schedule and event simulations, 23 Edge tests and 11 Python checks. The
   ephemeral cluster uses real PostgreSQL with stub Auth and Storage schemas.
   Hosted database changes used new migrations only.
-- [Android](https://github.com/elbertdusk/mosaic-music/actions/runs/52464726701)
-  at `f4d1f66` and [iOS](https://github.com/elbertdusk/mosaic-music/actions/runs/52464691751)
-  at `9401455` compile the same application code. The later Android change
-  concerns APK packaging. Subsequent backend and documentation changes do
-  not modify Flutter sources. Both runners passed all 13 Flutter tests.
-  Analysis reported three informational deprecations for FCM registration
-  token APIs, zero warnings and zero errors. Xcode 26.6 built the unsigned
-  app. The APK contains arm64-v8a, armeabi-v7a and x86_64 Flutter libraries.
-- The downloaded debug APK from Android run `52464726701` measured
-  258,837,515 bytes. Its SHA-256 matched the build digest after transfer
-  and every file passed the archive CRC check. The digest is
-  `8518aac3b3f0067c003173a1bd22d0c21c546ebefd42fcbaaed4f6d92d3b65da`.
-  This digest applies only to that build. Do not distribute the debug
-  artifact as a release.
+- [Android 0.2.0](https://github.com/elbertdusk/mosaic-music/actions/runs/52516403779)
+  at `c87197b` passed 23 Flutter tests. Analysis reported only three
+  informational FCM API deprecations. The hosted Android 11 emulator
+  installed the CI APK, showed the new Welcome screen and reused the
+  foreground activity and process on launcher return. Synthetic screenshots
+  exercised all five tabs. A raster check counted visible white pixels
+  after a simulated three-second stall. No test signed into a real account.
+- The CI artifact SHA-256 was
+  `fcdb08d92eb2d42fb3b47690dba6f4e28d6b2a032953b1067552346cc106d416`.
+  The development download was signed again locally so it can use a
+  consistent test certificate. All 714 payload entries and compression
+  methods matched the original. Android API 24, 28, 30, 35 and 36 signature
+  checks passed. This separate APK measures 154,024,430 bytes with SHA-256
+  `cce4b6eb45e24577d9eb051cfb19bf295938636159a679ecb12bcf02dd332041`.
+  The signers differ from 0.1.0. Android will block an in-place update.
+  Keep signing keys and app data private. The final re-signed APK
+  needs a physical-device test.
+- [iOS](https://github.com/elbertdusk/mosaic-music/actions/runs/52516403682)
+  at `c87197b` passed the same 23 Flutter tests on macOS 26. Xcode 26.6
+  compiled the unsigned debug target. The bundle ID matched. Device signing,
+  native glass presentation and Google consent on a provisioned iPhone
+  remain open.
 - The hosted schema inventory includes 70 policies across the application
   schemas, 35 non-internal triggers, 135 routines and 10 public relations in
   the Realtime publication. The six database checks inspect grants, private
@@ -88,6 +96,9 @@ Feature depth and production risk are assessed separately.
 
 | Observation | Action and result |
 | --- | --- |
+| External Google selection returned to localhost on Android 11 | Removed the web launch and callback path. Use the native Google driver, a fresh nonce and Supabase ID-token verification. A real account still needs a registered client and a device test. |
+| The first animation could finish before a slow screen painted | Cap animation progress per frame. Verify white pixels after a simulated three-second stall and retain a static sky for reduced motion. |
+| The lens did not move in two scrollable layout tests | Preserve drag deltas from pointer down and exercise a sequence of movement events on portrait, landscape, tablet and double-size text layouts. |
 | The Linux workspace could fetch source but the official engine download was blocked | Used pinned Flutter on GitHub-hosted runners. No certificate checks were disabled. |
 | Earlier Kotlin DSL resolution and native FFI download issues | Pinned the Gradle wrapper digest, Java, AGP, Kotlin and Flutter dependencies. Verified native archive checksums and built the application on hosted runners. |
 | Android metadata required a higher compile SDK | Raised compile SDK to API 37 and kept Flutter minimum and target SDK defaults. |
@@ -135,8 +146,9 @@ the alternative Rp200,000 monthly ceiling.
 
 1. Revoke and replace the exposed LiveKit credentials using the
    [activation guide](services.md#activation-and-verification). Keep voice closed until verified.
-2. Use the [mobile guide](mobile.md) to verify the OAuth callback and local
-   Firebase files. Use the actual local signing certificate for registration.
+2. Use the [mobile guide](mobile.md) to verify native client registration,
+   device account selection and local Firebase files. Use the actual APK
+   certificate for registration. Ignore obsolete browser callbacks.
 3. Run [connectivity checks](services.md#development-connectivity-checks)
    and the [two-device acceptance plan](acceptance.md). Use disposable
    accounts in development. Keep worker dispatch and jobs disabled until
