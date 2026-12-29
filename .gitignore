@@ -35,3 +35,4 @@ tools/mobile_probe/build/
 .flutter-plugins
 .packages
 .pub-cache/
+ios/Flutter/LocalGoogle.xcconfig

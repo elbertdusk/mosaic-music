@@ -2,6 +2,7 @@ import 'dart:typed_data' show BytesBuilder;
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
+import 'google_identity.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:firebase_core/firebase_core.dart';
@@ -13,7 +14,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _url = String.fromEnvironment('SUPABASE_URL');
 const _key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-const mosaicCallback = 'app.elbertdusk.mosaic://auth/callback';
+
 const _firebaseEnabled = bool.fromEnvironment('ENABLE_FIREBASE');
 // Keep PKCE and the session on this device. Allow token renewal while a
 // permitted audio session continues after the device locks.
@@ -55,34 +56,6 @@ class _AuthVault extends LocalStorage implements GotrueAsyncStorage {
   @override
   Future<void> setItem({required String key, required String value}) =>
       _storage.write(key: '$prefix.$key', value: value);
-}
-
-bool isMosaicAuthCallback(Uri uri) {
-  if (uri.scheme != 'app.elbertdusk.mosaic' ||
-      uri.host != 'auth' ||
-      uri.path != '/callback' ||
-      uri.userInfo.isNotEmpty ||
-      uri.hasPort ||
-      uri.hasFragment) {
-    return false;
-  }
-  // Accept one PKCE result only. Reject ambiguous duplicates and token links.
-  final values = uri.queryParametersAll;
-  if (values.keys.any(
-        (key) => !const {
-          'code',
-          'error',
-          'error_code',
-          'error_description',
-        }.contains(key),
-      ) ||
-      values.values.any((items) => items.length != 1)) {
-    return false;
-  }
-  if (values.containsKey('code')) {
-    return values.length == 1 && values['code']!.single.trim().isNotEmpty;
-  }
-  return values['error']?.single.trim().isNotEmpty == true;
 }
 
 const _devHost = 'https://axtmeyundmvaunyfxkjt.supabase.co';
@@ -154,7 +127,7 @@ Future<SupabaseClient> _initialize(String url, String key) async {
     debug: false,
     authOptions: FlutterAuthClientOptions(
       authFlowType: AuthFlowType.pkce,
-      detectSessionInUriPredicate: isMosaicAuthCallback,
+      detectSessionInUri: false,
       localStorage: vault,
       pkceAsyncStorage: vault,
     ),
@@ -175,7 +148,7 @@ Future<SupabaseClient> _initialize(String url, String key) async {
 }
 
 // Only a timestamp survives an OS-initiated process restart. This changes
-// presentation only. Supabase owns the secure PKCE verifier and exchange.
+// presentation only. A session always requires a verified token exchange.
 const _pendingGoogle = 'mosaic.google.started';
 bool recentGoogleLaunch(String? stamp, DateTime now) {
   final start = DateTime.tryParse(stamp ?? '');
@@ -203,16 +176,31 @@ Future<void> finishGoogleLaunch() async {
   }
 }
 
-Future<bool> signInWithGoogle() async {
+const _googleDevClient = 'mosaic.dev.google.web';
+
+Future<String> configuredGoogleWebClient() async {
+  if (!allowDebugSetup || googleWebClient.isNotEmpty) return googleWebClient;
+  return await _storage.read(key: _googleDevClient) ?? '';
+}
+
+Future<void> saveGoogleWebClient(String value) async {
+  if (!allowDebugSetup || !validGoogleClient(value))
+    throw const GoogleSetupRequired();
+  await _storage.write(key: _googleDevClient, value: value);
+}
+
+Future<void> signInWithGoogle() async {
+  final web = await configuredGoogleWebClient();
+  if (!validGoogleClient(web)) throw const GoogleSetupRequired();
   await _storage.write(
     key: _pendingGoogle,
     value: DateTime.now().toUtc().toIso8601String(),
   );
-  return Supabase.instance.client.auth.signInWithOAuth(
-    OAuthProvider.google,
-    redirectTo: mosaicCallback,
-    authScreenLaunchMode: LaunchMode.externalApplication,
-  );
+  try {
+    await selectGoogleAccount(Supabase.instance.client, web);
+  } finally {
+    await finishGoogleLaunch();
+  }
 }
 
 FirebaseMessaging? _messaging;

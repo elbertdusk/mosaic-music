@@ -58,12 +58,11 @@ app_pid=$(adb shell pidof "$package")
 record=$(foreground_record)
 test -n "$record"
 adb exec-out screencap -p > "$RUNNER_TEMP/mosaic-android11.png"
-# No credentials or real OAuth response. Simulate cancellation while backgrounded.
+# Simulate returning to the app without a Google account on this test image.
 adb shell input keyevent KEYCODE_HOME
 sleep 2
-adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE \
-  -d 'app.elbertdusk.mosaic://auth/callback?error=access_denied' -p "$package"
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$package/.MainActivity"
 sleep 2
 test "$app_pid" = "$(adb shell pidof "$package")"
 test "$record" = "$(foreground_record)"
-echo 'OAuth return reused the foreground activity and process.'
+echo 'Launcher return reused the foreground activity and process.'

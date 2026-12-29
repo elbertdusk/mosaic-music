@@ -52,18 +52,18 @@ void main() {
   );
 
   testWidgets(
-    'restoring a browser attempt skips the intro and never relaunches login',
+    'an interrupted native picker skips the intro and allows manual retry',
     (tester) async {
       await tester.pumpWidget(
         const ProviderScope(child: MosaicApp(resumeGoogle: true)),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Finishing sign-in…'), findsOneWidget);
+      expect(find.text('Finishing sign-in…'), findsNothing);
       expect(find.byKey(const ValueKey('opening-particles')), findsNothing);
-      expect(find.text('Continue with Google'), findsNothing);
+      expect(find.text('Continue with Google'), findsOneWidget);
       await tester.pump(const Duration(seconds: 11));
       await tester.pumpAndSettle();
-      expect(find.textContaining('localhost'), findsOneWidget);
+      expect(find.textContaining('interrupted'), findsOneWidget);
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.text('Connect to mosaic-dev'), findsNothing);
       expect(find.byKey(const ValueKey('opening-particles')), findsNothing);

@@ -1,1 +1,3 @@
 #include "Generated.xcconfig"
+MOSAIC_GOOGLE_SCHEME = app.elbertdusk.mosaic.unconfigured
+#include? "LocalGoogle.xcconfig"

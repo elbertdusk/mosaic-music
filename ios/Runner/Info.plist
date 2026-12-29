@@ -2,7 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>FlutterDeepLinkingEnabled</key>
+	<key>UIUserInterfaceStyle</key>
+    <string>Dark</string>
+    <key>FlutterDeepLinkingEnabled</key>
 	<false/>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -10,7 +12,7 @@
 			<key>CFBundleURLName</key>
 			<string>app.elbertdusk.mosaic.auth</string>
 			<key>CFBundleURLSchemes</key>
-			<array><string>app.elbertdusk.mosaic</string></array>
+			<array><string>$(MOSAIC_GOOGLE_SCHEME)</string></array>
 		</dict>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>

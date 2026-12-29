@@ -1,3 +1,5 @@
 #include "Generated.xcconfig"
 MOSAIC_ENTITLEMENTS = Runner/Runner.entitlements
 #include? "LocalPush.xcconfig"
+MOSAIC_GOOGLE_SCHEME = app.elbertdusk.mosaic.unconfigured
+#include? "LocalGoogle.xcconfig"
