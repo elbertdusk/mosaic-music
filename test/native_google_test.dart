@@ -20,11 +20,12 @@ class Driver extends Fake implements GoogleSignInPlatform {
     AuthenticateParameters params,
   ) async {
     calls++;
-    if (cancel)
+    if (cancel) {
       throw const GoogleSignInException(
         code: GoogleSignInExceptionCode.canceled,
         description: 'private details',
       );
+    }
     return const AuthenticationResults(
       user: GoogleSignInUserData(
         email: 'fixture@example.invalid',

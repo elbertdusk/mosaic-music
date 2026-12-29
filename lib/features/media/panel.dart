@@ -329,8 +329,9 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                           (_) => Text(name),
                       ],
                       onTabChanged: (i) {
-                        if (i == 0 || i == 1)
+                        if (i == 0 || i == 1) {
                           choose(i == 0 ? 'audius' : 'youtube');
+                        }
                       },
                       searchHint: 'Search media',
                       onSearchChanged: (v) {

@@ -21,10 +21,17 @@ Future<void> fonts() async {
   if (!capture) return;
   final normal = File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
   if (await normal.exists()) {
-    await (FontLoader('Review Sans')..addFont(
-          normal.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
-        ))
-        .load();
+    for (final family in [
+      'Review Sans',
+      '.SF Pro Text',
+      '.SF Pro Display',
+      'Roboto',
+    ]) {
+      await (FontLoader(family)..addFont(
+            normal.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+          ))
+          .load();
+    }
   }
   await (FontLoader('packages/cupertino_icons/CupertinoIcons')..addFont(
         rootBundle.load('packages/cupertino_icons/assets/CupertinoIcons.ttf'),
@@ -81,7 +88,21 @@ Widget layout({bool home = true, double scale = 1}) {
     ],
     child: CupertinoApp(
       debugShowCheckedModeBanner: false,
-      theme: const CupertinoThemeData(
+      theme: CupertinoThemeData(
+        textTheme: capture
+            ? const CupertinoTextThemeData(
+                textStyle: TextStyle(
+                  fontFamily: 'Review Sans',
+                  color: snow,
+                  fontSize: 17,
+                ),
+                actionTextStyle: TextStyle(
+                  fontFamily: 'Review Sans',
+                  color: cyan,
+                  fontSize: 17,
+                ),
+              )
+            : null,
         brightness: Brightness.dark,
         primaryColor: cyan,
       ),
@@ -153,6 +174,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sunday Sessions'), findsOneWidget);
       await snapshot(tester, 'home');
+      var edited = false;
       for (final tab in [1, 2, 3, 4, 2]) {
         await tester.tap(find.byIcon(CenteredNav.entries[tab].$1).last);
         await tester.pumpAndSettle();
@@ -164,7 +186,8 @@ void main() {
         if (tab == 2) {
           final field = find.byType(CupertinoTextField).first;
           final title = tester.widget<CupertinoTextField>(field).controller!;
-          if (title.text.isEmpty) {
+          if (!edited) {
+            edited = true;
             await tester.enterText(field, 'Friday club');
             FocusManager.instance.primaryFocus?.unfocus();
             await tester.pumpAndSettle();
@@ -200,7 +223,11 @@ void main() {
       await tester.ensureVisible(lens);
       await tester.pumpAndSettle();
       final old = tester.getCenter(lens);
-      await tester.drag(lens, const Offset(-450, 10));
+      final drag = await tester.startGesture(old);
+      await drag.moveBy(const Offset(-32, 0));
+      await tester.pump();
+      await drag.moveBy(const Offset(-132, 0));
+      await drag.up();
       await tester.pumpAndSettle();
       final center = tester.getCenter(lens);
       expect(center.dx, lessThan(old.dx));

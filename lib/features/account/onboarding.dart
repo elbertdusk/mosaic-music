@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -142,11 +143,12 @@ class _GoogleSetupState extends State<_GoogleSetup> {
       await saveGoogleWebClient(text);
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           busy = false;
           issue = 'Could not save this setting on the device.';
         });
+      }
     }
   }
 
@@ -261,9 +263,43 @@ class Welcome extends StatelessWidget {
                           ),
                         )
                       else
-                        Pill(
-                          label: 'Continue with Google',
-                          onPressed: onSignIn,
+                        Press(
+                          onTap: onSignIn,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFFFFF),
+                              borderRadius: BorderRadius.circular(42),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 16,
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SvgPicture.asset(
+                                    'assets/brand/google.svg',
+                                    height: 22,
+                                    width: 22,
+                                    excludeFromSemantics: true,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  const Flexible(
+                                    child: Text(
+                                      'Continue with Google',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w500,
+                                        color: Color(0xFF1F1F1F),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       if (onConfigure != null && issue != null && !pending)
                         CupertinoButton(

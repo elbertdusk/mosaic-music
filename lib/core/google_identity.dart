@@ -39,8 +39,9 @@ class GooglePicker {
     required GoogleExchange exchange,
   }) async {
     if (_busy) throw StateError('An account picker is already open.');
-    if (!validGoogleClient(web) || (ios && !validGoogleClient(apple)))
+    if (!validGoogleClient(web) || (ios && !validGoogleClient(apple))) {
       throw const GoogleSetupRequired();
+    }
     _busy = true;
     try {
       final raw = nonce();
@@ -128,11 +129,14 @@ String googleIssue(Object error) {
         break;
     }
   }
-  if (error is GoogleSetupRequired)
+  if (error is GoogleSetupRequired) {
     return 'Google Sign-In needs a configured mobile client and Web client ID.';
-  if (error is AuthException)
+  }
+  if (error is AuthException) {
     return 'Google could not be verified. Check the client IDs in Supabase Auth.';
-  if (error is TimeoutException || error is SocketException)
+  }
+  if (error is TimeoutException || error is SocketException) {
     return 'Check your connection and try again.';
+  }
   return 'Could not finish Google Sign-In. Try again.';
 }

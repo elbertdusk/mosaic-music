@@ -184,8 +184,9 @@ Future<String> configuredGoogleWebClient() async {
 }
 
 Future<void> saveGoogleWebClient(String value) async {
-  if (!allowDebugSetup || !validGoogleClient(value))
+  if (!allowDebugSetup || !validGoogleClient(value)) {
     throw const GoogleSetupRequired();
+  }
   await _storage.write(key: _googleDevClient, value: value);
 }
 

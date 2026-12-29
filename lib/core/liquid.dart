@@ -33,8 +33,9 @@ Future<void> saveAppearance(
     if (color != null) await prefs.setInt('glass.hue', color.toARGB32());
     if (still != null) await prefs.setBool('glass.still', still);
   } catch (_) {
-    if (context.mounted)
+    if (context.mounted) {
       await notice(context, 'This look will last until you restart Mosaic.');
+    }
   }
 }
 

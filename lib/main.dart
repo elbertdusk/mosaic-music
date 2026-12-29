@@ -146,8 +146,9 @@ class _GateState extends ConsumerState<_Gate> {
     if (widget.client != null) bind(widget.client!);
     if (widget.resumeGoogle) {
       unawaited(finishGoogleLaunch());
-      if (uid == null)
+      if (uid == null) {
         loginIssue = 'Account selection was interrupted. Try again.';
+      }
     }
   }
 

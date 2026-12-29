@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import 'design.dart';
@@ -62,6 +63,7 @@ class _OrbitState extends State<SoundOrbit> {
                 onTap: move,
                 child: GestureDetector(
                   key: const ValueKey('sound-lens'),
+                  dragStartBehavior: DragStartBehavior.down,
                   excludeFromSemantics: true,
                   onPanUpdate: (event) => setState(
                     () => spot = Offset(

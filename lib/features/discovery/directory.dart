@@ -545,7 +545,7 @@ class _CreateState extends ConsumerState<CreateTab> {
               final count = (int.tryParse(text.text) ?? 1).clamp(1, 2147483647);
               void change(num value) =>
                   capacity.text = value.round().toString();
-              if (nativeGlass)
+              if (nativeGlass) {
                 return ng.LiquidGlassStepper(
                   value: count.toDouble(),
                   min: 1,
@@ -553,6 +553,7 @@ class _CreateState extends ConsumerState<CreateTab> {
                   onChanged: change,
                   color: cyan,
                 );
+              }
               return Glass(
                 radius: 24,
                 blur: 14,

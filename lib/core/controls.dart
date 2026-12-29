@@ -248,10 +248,7 @@ class GlassPage extends StatelessWidget {
                               style: subhead,
                             ),
                           ),
-                          if (busy)
-                            const GlassSpinner()
-                          else if (trailing != null)
-                            trailing!,
+                          if (busy) const GlassSpinner() else ?trailing,
                         ],
                       ),
                     ),
