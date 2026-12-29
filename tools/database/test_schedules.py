@@ -54,6 +54,40 @@ def run():
         else:
             raise AssertionError("Existing schedules were overwritten")
         print("PASS inactive schedules, empty queues, missing extensions and duplicate guard")
+        hooks = Path("supabase/operations/prepare_dispatch.sql").read_text()
+        conn.execute(hooks.replace("from pg_extension ", "from installed "))
+        conn.execute("""
+        begin;
+        do $test$
+        declare
+          u uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); note uuid;
+        begin
+          if (select count(*) from pg_trigger where tgname in
+            ('mosaic_dispatch_notification','mosaic_dispatch_revocation') and tgenabled='D')<>2
+          then raise exception 'active on creation'; end if;
+          if has_function_privilege('authenticated','mosaic_private.dispatch_event()','EXECUTE')
+          then raise exception 'exposed dispatch'; end if;
+          alter table public.notifications enable trigger mosaic_dispatch_notification;
+          alter table mosaic_private.voice_leases enable trigger mosaic_dispatch_revocation;
+          insert into vault.decrypted_secrets values('MOSAIC_WORKER_SECRET',gen_random_uuid()::text);
+          insert into auth.users(id) values(u);
+          insert into auth.sessions(id,user_id) values(sid,u);
+          insert into public.profiles(id,display_name,username) values(u,'Fixture','fixture');
+          insert into public.notifications(user_id,kind) values(u,'dm');
+          if exists(select from net.http_request_queue) then raise exception 'sent without a device'; end if;
+          insert into mosaic_private.push_bindings(session_id,device_token) values(sid,gen_random_uuid()::text);
+          insert into public.notifications(user_id,kind) values(u,'dm') returning id into note;
+          insert into mosaic_private.voice_leases(session_id,user_id,auth_session) values(gen_random_uuid(),u,sid);
+          update mosaic_private.voice_leases set job_id=gen_random_uuid() where user_id=u;
+          update mosaic_private.voice_leases set job_id=gen_random_uuid() where user_id=u;
+          if (select count(*) from net.http_request_queue)<>2
+           or not exists(select from net.http_request_queue where payload=jsonb_build_object('task','notify','notification_id',note))
+           or not exists(select from net.http_request_queue where payload=jsonb_build_object('task','revoke'))
+          then raise exception 'unexpected dispatch'; end if;
+        end $test$;
+        rollback;
+        """)
+        print("PASS private dispatch, device eligibility and one voice event per pending transition")
 
 
 if __name__ == "__main__":

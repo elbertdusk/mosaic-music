@@ -1,18 +1,62 @@
-# Mosaic development database
+# Mosaic development contracts
 
-Apply migrations in order. The hosted development project already has these migrations. Run each file in supabase/tests as postgres on an isolated dev project. Each test rolls back all fixtures. The tests exercise database authorization with simulated identities, not actual device sessions.
+The 18 SQL migrations are ordered by their hosted versions. Keep applied history
+immutable. The original eight files define the foundation, private room storage,
+social graph, hybrid permissions, lifecycle, capacity, feature controls and
+private account guards. Later files extend the same objects.
 
-## Contracts
+Use [check.sql](check.sql) for a read-only check on the development project.
+Run [the database harness](../tools/database/test.sh) on a disposable Unix
+socket cluster only. See [room transitions](../docs/rooms.md), [Edge services](../docs/services.md)
+and [readiness](../docs/readiness.md) for evidence and activation gates.
 
-- Rooms get one room_settings row and two playback_settings rows on creation. Owners can update controls. Membership alone does not grant settings writes. Permanent session starts remain owner/admin only.
-- Voice starts open with auto-mute enabled and no fixed speaker limit. room_voice_action supports raise, promote, demote, speak and release. Promotion never turns a microphone on. Use the caller's JWT. A mic grant records intent. LiveKit must revalidate identity, current membership, role overrides, restrictions and the active session before issuing tokens or changing publishing rights. Revoke provider access on moderation or permission changes.
-- For Audius and YouTube, use playback_allowed separately per provider. Request approval is on by default. The queue insert trigger assigns pending or queued. Only the trusted backend may approve items and advance playback. Verify active membership when tallying votes. Use eligible Audius tracks and the official visible YouTube player.
-- Room files have a 10,000,000-byte metadata ceiling with smaller owner limits. Validate actual bytes and type at the trusted uploader. Keep the bucket private. Expiration hides metadata. Physical cleanup, delivery, viewer controls and presentation updates still need a trusted service.
-- Accepted friends can view profiles and send text DMs by default. Birthdays stay in private preferences. Blocking removes a friendship. Activity feeds and presence must honor invisible mode and audience choices. A shared session's roster is separate from social activity.
-- Text messages support throttling and optional expiration. Only unexpired messages are visible through RLS. Rich media, reactions, requests, reply and forwarding metadata are reserved for validated writers. Do not expose attachment paths or forward private content through unrestricted service access.
-- The backend calls notification_allowed after checking the recipient and content access. Use local quiet hours, categories, preview preferences and per-room mute rules. Delivery still requires FCM and APNs.
-- Use a trusted moderator service to authorize actions before inserting moderation_actions. Do not accept a client-supplied moderator identity. A ban removes membership and prevents re-entry. Reports and appeals require review. Private device and age records are server-only. Age verification, safeguarding policies, revocation workflows and the moderator dashboard are still pending.
+## Rooms and membership
 
-## Release gates
+- Each new room gets room settings and separate Audius and YouTube controls.
+  Temporary rooms end when their owner leaves. Permanent rooms preserve
+  membership, history and playlists between sessions. Only the owner or an
+  admin can start a permanent session. All capacity changes lock the room.
+- Individual overrides have priority over role overrides and defaults.
+  Permission management and deleting a room remain owner actions. A provider
+  can impose a lower limit than the room capacity.
+- Signed-in clients use the caller's JWT for the lobby, roster, chat,
+  invitation, presentation, playback and voice RPCs. Public RPCs use invoker
+  security. Privileged implementations in the private schema use a pinned
+  search path and explicit caller checks. Keep the private schema outside
+  the Data API.
 
-Test concurrent joins, speaker claims and queues under load. Test background behavior, reconnection, moderation, content rights, file deletion, push delivery and token revocation on real devices. Never ship server secrets in Flutter.
+## Activities
+
+| Area | Implemented in development | Remaining work |
+| --- | --- | --- |
+| Voice | Open or stage, hands, promotion, microphone intent, speaker limits, push-to-talk, deafen, output switch, individual volume and activity. Voice admission validates the session. Existing grants enter a revocation queue on access changes. | Rotate the old pair, validate immediate removal and retries. Test route changes, supported suppression, priority and background transitions on physical devices. |
+| Music | Audius artist and track search, per-item rights gate, approvals, limits, votes, revisioned controls, resync, shared playlist snapshots and background handler with lock-screen actions. | Establish provider and recording rights, test entitlement renewal, audio focus and multi-device drift. Advance, shuffle and repeat use controller actions. |
+| YouTube | Metadata search, eligibility check, visible official IFrame, local viewing and follow modes, protected queue controls. | Verify embed and quota behavior on both devices. No extraction, hidden playback or backgrounding. |
+| Files | Private upload reservation, 10,000,000-byte ceiling, configurable smaller limits, expiry and download policy. Images, static PDF subset, plain text, MP4, M4A and PCM WAV. Presentation state includes page, zoom and point annotations. | Malware scanning, metadata stripping, additional document formats, renderer hardening and approved Storage deletion tests. Unsupported or download-disabled originals stay inaccessible. |
+| Privacy | Friends-only profile and DM defaults, blocks, mutual friendship, request approval, visibility, private birthday, short-lived presence and typing. Minors have additional audience limits. | Independent age assurance, safeguarding review and device-level privacy tests. Presence never determines room exit. |
+| Messages | Room and DM text, emoji, replies, reactions, edits, removal, pins, search of loaded history, disappearing messages, themes, room mentions and optional DM receipts. Forwarding copies only the sender's durable text to another accepted friend. | Private attachment and voice-note delivery, GIF and sticker catalogs, full-history search and retention operations. |
+| Notifications | Inbox events, read markers, category and room settings, quiet hours, mute, DND, preview, sound and vibration preferences. Push registration is session-bound. Optional dispatch and FCM HTTP v1 send data-only refreshes. | Configure native files, APNs and the sender, test opt-in, deduplication, device ownership, token replacement and native presentation. |
+| Moderation | Room hierarchy, kick, ban, mute, timeout, filters, throttling, report submission, appeal workflow, device list and a time-limited review queue. | Operational escalation, review access governance, abuse monitoring, account recovery and supervised rollout. |
+
+## Safety review
+
+An active Google session, an adult safety record cleared for review and a
+non-expired entry in `mosaic_private.reviewers` are all required. No reviewer is
+seeded. A trusted database operator must verify staff identity and set an
+expiry for the correct existing profile. No mobile role can grant access.
+A room admin or owner has no platform review rights through that role.
+
+Profile → Safety review presents up to 30 oldest eligible cases. Reviewers
+see submitted statements and original moderation reasons. The RPC excludes
+conflicted parties and does not fetch DM bodies or stored files. A report
+can be dismissed or escalated for separate investigation. Escalation records
+a decision without imposing a sanction. Overturning an appeal revokes the
+action without recreating removed membership. Decisions are recorded once
+in `mosaic_private.review_log`. No external escalation destination is configured.
+
+## Operational gates
+
+[Worker dispatch](operations/prepare_dispatch.sql) and
+[retry and cleanup schedules](operations/prepare_schedules.sql) are optional,
+separately installed scripts. They prepare disabled triggers and jobs. The
+migration path never enables networking, deletion, billing or provider access.
