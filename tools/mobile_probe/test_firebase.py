@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from check_firebase import IDENTIFIER, PROJECT, check
+from embed_ios_firebase import embed
 
 
 class FirebaseIdentityTest(unittest.TestCase):
@@ -55,3 +56,22 @@ class FirebaseIdentityTest(unittest.TestCase):
         self.android.write_text("sample-only")
         self.ios.write_text("<sample-only")
         self.assert_result(False)
+
+    def test_debug_only_embedding(self):
+        product = self.root / "Runner.app" / self.ios.name
+        embed(self.ios, product, "Debug", IDENTIFIER)
+        self.assertFalse(product.exists())
+        self.configure()
+        embed(self.ios, product, "Release", IDENTIFIER)
+        self.assertFalse(product.exists())
+        embed(self.ios, product, "Debug", IDENTIFIER)
+        self.assertEqual(product.read_bytes(), self.ios.read_bytes())
+        with self.assertRaises(ValueError):
+            embed(self.ios, product, "Release", IDENTIFIER)
+
+    def test_reject_wrong_firebase_project_before_embedding(self):
+        product = self.root / "Runner.app" / self.ios.name
+        self.configure(ios_project="different-project")
+        with self.assertRaises(ValueError):
+            embed(self.ios, product, "Debug", IDENTIFIER)
+        self.assertFalse(product.exists())

@@ -1,0 +1,706 @@
+import 'dart:async';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/data.dart';
+import '../../core/design.dart';
+import '../discovery/directory.dart';
+
+final requestsProvider = FutureProvider.autoDispose<List<RowData>>(
+  (ref) async => db
+      .from('message_requests')
+      .select()
+      .eq('recipient_id', me)
+      .eq('status', 'pending'),
+);
+
+Future<String?> menu(
+  BuildContext context,
+  Map<String, String> choices, {
+  String? title,
+}) => showCupertinoModalPopup<String>(
+  context: context,
+  builder: (ctx) => CupertinoActionSheet(
+    title: title == null ? null : Text(title),
+    actions: [
+      for (final e in choices.entries)
+        CupertinoActionSheetAction(
+          isDestructiveAction: [
+            'delete',
+            'remove',
+            'block',
+            'reject',
+          ].contains(e.key),
+          onPressed: () => Navigator.pop(ctx, e.key),
+          child: Text(e.value),
+        ),
+    ],
+    cancelButton: CupertinoActionSheetAction(
+      onPressed: () => Navigator.pop(ctx),
+      child: const Text('Cancel'),
+    ),
+  ),
+);
+
+class MessagesTab extends ConsumerStatefulWidget {
+  const MessagesTab({super.key});
+  @override
+  ConsumerState<MessagesTab> createState() => _MessagesState();
+}
+
+class _MessagesState extends ConsumerState<MessagesTab> {
+  final search = TextEditingController();
+  String query = '';
+  bool busy = false;
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> choose(String peer, String action) async {
+    if (busy) return;
+    if (action == 'open') {
+      await context.push('/thread/$peer');
+      return;
+    }
+    if (['block', 'remove'].contains(action) &&
+        !await confirm(
+          context,
+          action == 'block'
+              ? 'Block this person and remove the friendship?'
+              : 'Remove this friend?',
+          action == 'block' ? 'Block' : 'Remove',
+        ))
+      return;
+    if (!mounted) return;
+    setState(() => busy = true);
+    await attempt(context, () async {
+      final links = db.from('friendships');
+      switch (action) {
+        case 'add':
+          await links.insert({'requester_id': me, 'recipient_id': peer});
+        case 'accept':
+          await links
+              .update({'status': 'accepted'})
+              .eq('requester_id', peer)
+              .eq('recipient_id', me);
+        case 'remove':
+        case 'reject':
+          await links.delete().or(
+            'and(requester_id.eq.$me,recipient_id.eq.$peer),and(requester_id.eq.$peer,recipient_id.eq.$me)',
+          );
+        case 'block':
+          await db.from('blocked_users').insert({
+            'blocker_id': me,
+            'blocked_id': peer,
+          });
+        default:
+          await db.rpc(
+            'message_request',
+            params: {'p_peer': peer, 'p_op': action},
+          );
+      }
+      if (mounted) {
+        ref.invalidate(contactsProvider);
+        ref.invalidate(requestsProvider);
+        search.clear();
+        setState(() => query = '');
+        if (action == 'accepted') {
+          await context.push('/thread/$peer');
+        } else if (action == 'request') {
+          await notice(context, 'Message request sent.');
+        }
+      }
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> find() async {
+    final handle = query;
+    await attempt(context, () async {
+      final result = rows(
+        await db.rpc('find_person', params: {'p_username': handle}),
+      );
+      if (!mounted) return;
+      if (result.isEmpty) {
+        await notice(context, 'No available account matches that username.');
+        return;
+      }
+      final action = await menu(context, {
+        'add': 'Add friend',
+        'request': 'Request a conversation',
+        'block': 'Block',
+      }, title: '@$handle');
+      if (action != null && mounted) await choose(result.first['id'], action);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final people = ref.watch(contactsProvider);
+    final list = (people.asData?.value ?? [])
+        .where(
+          (p) => '${p['username']} ${p['display_name']}'.toLowerCase().contains(
+            query,
+          ),
+        )
+        .toList();
+    final requests = ref.watch(requestsProvider).asData?.value ?? [];
+    return ListView(
+      padding: pageInsets(context),
+      children: [
+        const Text('Messages', style: heading),
+        const SizedBox(height: 20),
+        Field(
+          search,
+          'Find friends by username',
+          onChanged: (value) => setState(
+            () => query = value.trim().toLowerCase().replaceFirst('@', ''),
+          ),
+          onSubmit: (_) => find(),
+          maxLength: 24,
+        ),
+        if (query.length >= 3 && list.isEmpty)
+          LineItem(
+            'Look up @$query',
+            leading: const Icon(CupertinoIcons.person_add, color: cyan),
+            onTap: find,
+          ),
+        if (requests.isNotEmpty) const Section('Message requests'),
+        for (final req in requests)
+          LineItem(
+            'Conversation request',
+            detail: 'A new contact wants to chat.',
+            onTap: () async {
+              final op = await menu(context, {
+                'accepted': 'Accept',
+                'rejected': 'Decline',
+                'block': 'Block',
+              });
+              if (mounted && op != null) await choose(req['sender_id'], op);
+            },
+          ),
+        const Section('Friends & conversations'),
+        if (busy || people.isLoading) const CupertinoActivityIndicator(),
+        if (people.hasError)
+          Empty(
+            'Couldn’t fetch conversations.',
+            action: () => ref.invalidate(contactsProvider),
+          ),
+        if (people.hasValue && list.isEmpty && query.isEmpty)
+          const Empty('Enter a friend’s exact username to start connecting.'),
+        for (final p in list)
+          LineItem(
+            p['display_name'] ?? '@${p['username']}',
+            leading: Avatar(p['username'], path: p['avatar_path']),
+            detail: switch (p['relation']) {
+              'sent' => 'Friend request sent',
+              'received' => 'Wants to be friends',
+              _ => '@${p['username']}',
+            },
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if ((p['unread'] ?? 0) > 0)
+                  Text('${p['unread']}', style: const TextStyle(color: cyan)),
+                CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: () => options(p),
+                  child: const Icon(
+                    CupertinoIcons.ellipsis,
+                    size: 20,
+                    color: dim,
+                  ),
+                ),
+              ],
+            ),
+            onTap: () => ['sent', 'received'].contains(p['relation'])
+                ? options(p)
+                : choose(p['id'], 'open'),
+          ),
+      ],
+    );
+  }
+
+  Future<void> options(RowData p) async {
+    final action = await menu(context, switch (p['relation']) {
+      'received' => {
+        'accept': 'Accept request',
+        'reject': 'Decline',
+        'block': 'Block',
+      },
+      'sent' => {'remove': 'Cancel request', 'block': 'Block'},
+      'friend' => {
+        'open': 'Message',
+        'remove': 'Remove friend',
+        'block': 'Block',
+      },
+      _ => {'open': 'Message', 'add': 'Add friend', 'block': 'Block'},
+    }, title: '@${p['username']}');
+    if (mounted && action != null) await choose(p['id'], action);
+  }
+}
+
+class ThreadScreen extends ConsumerStatefulWidget {
+  const ThreadScreen({super.key, required this.peer});
+  final String peer;
+  @override
+  ConsumerState<ThreadScreen> createState() => _ThreadState();
+}
+
+class _ThreadState extends ConsumerState<ThreadScreen> {
+  final draft = TextEditingController(), filter = TextEditingController();
+  final scroll = ScrollController();
+  late final RealtimeChannel channel;
+  List<RowData> messages = [], reactions = [];
+  String? reply, edit;
+  bool loading = true,
+      sending = false,
+      typing = false,
+      searching = false,
+      error = false;
+  Timer? expiry, debounce, retry;
+  int limit = 70, rev = 0;
+  DateTime lastTyped = DateTime(2000);
+  String get peer => widget.peer;
+  @override
+  void initState() {
+    super.initState();
+    channel = db.channel('thread-$peer');
+    for (final table in [
+      'direct_messages',
+      'thread_activity',
+      'message_reactions',
+    ]) {
+      channel.onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: table,
+        callback: (_) {
+          debounce?.cancel();
+          debounce = Timer(const Duration(milliseconds: 180), load);
+        },
+      );
+    }
+    channel.subscribe();
+    load();
+    retry = Timer.periodic(const Duration(seconds: 30), (_) => load());
+  }
+
+  @override
+  void dispose() {
+    expiry?.cancel();
+    debounce?.cancel();
+    retry?.cancel();
+    draft.dispose();
+    filter.dispose();
+    scroll.dispose();
+    unawaited(db.removeChannel(channel));
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    if (!mounted) return;
+    final ticket = ++rev;
+    try {
+      final result = await db
+          .from('direct_messages')
+          .select()
+          .or(
+            'and(sender_id.eq.$me,recipient_id.eq.$peer),and(sender_id.eq.$peer,recipient_id.eq.$me)',
+          )
+          .order('created_at')
+          .limit(limit);
+      final emotes = result.isEmpty
+          ? <RowData>[]
+          : await db
+                .from('message_reactions')
+                .select()
+                .inFilter(
+                  'direct_message',
+                  result.take(100).map((r) => r['id'] as String).toList(),
+                );
+      final signal = await db
+          .from('thread_activity')
+          .select('typing_until')
+          .eq('sender_id', peer)
+          .maybeSingle();
+      if (!mounted || ticket != rev) return;
+      final until = signal == null
+          ? null
+          : DateTime.tryParse(signal['typing_until']);
+      setState(() {
+        messages = result;
+        reactions = emotes;
+        loading = false;
+        error = false;
+        typing = until?.isAfter(DateTime.now()) ?? false;
+      });
+      expiry?.cancel();
+      if (typing)
+        expiry = Timer(until!.difference(DateTime.now()), () {
+          if (mounted) setState(() => typing = false);
+        });
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        await db.rpc('read_thread', params: {'p_peer': peer});
+      }
+    } catch (_) {
+      if (mounted && ticket == rev)
+        setState(() {
+          loading = false;
+          error = true;
+        });
+    }
+  }
+
+  Future<void> command(String id, String op, [String? value]) async {
+    await db.rpc(
+      'direct_action',
+      params: {'p_message': id, 'p_action': op, 'p_value': value},
+    );
+  }
+
+  Future<void> send() async {
+    final value = draft.text.trim();
+    if (value.isEmpty || sending) return;
+    setState(() => sending = true);
+    await attempt(context, () async {
+      if (edit != null) {
+        await command(edit!, 'edit', value);
+      } else if (reply != null) {
+        await command(reply!, 'reply', value);
+      } else {
+        await db.from('direct_messages').insert({
+          'sender_id': me,
+          'recipient_id': peer,
+          'body': value,
+        });
+      }
+      if (!mounted) return;
+      draft.clear();
+      edit = null;
+      reply = null;
+      ref.invalidate(contactsProvider);
+      if (scroll.hasClients) scroll.jumpTo(0);
+      await load();
+    });
+    if (mounted) setState(() => sending = false);
+  }
+
+  Future<void> actions(RowData msg) async {
+    final mine = msg['sender_id'] == me;
+    final action = await menu(context, {
+      'reply': 'Reply',
+      'react': 'React',
+      'copy': 'Copy',
+      if (mine) ...{'edit': 'Edit', 'delete': 'Delete'},
+    });
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: msg['body']));
+      case 'reply':
+      case 'edit':
+        setState(() {
+          edit = action == 'edit' ? msg['id'] : null;
+          reply = action == 'reply' ? msg['id'] : null;
+          draft.text = edit != null ? msg['body'] : '';
+        });
+      case 'react':
+        final emoji = await menu(context, {
+          for (final e in ['❤️', '😂', '🔥', '👍', '😢', '🎶']) e: e,
+        });
+        if (mounted && emoji != null)
+          await attempt(context, () async {
+            await command(msg['id'], 'react', emoji);
+            await load();
+          });
+      case 'delete':
+        if (await confirm(
+              context,
+              'Delete this message for both of you?',
+              'Delete',
+            ) &&
+            mounted) {
+          await attempt(context, () async {
+            await command(msg['id'], 'delete');
+            await load();
+          });
+        }
+    }
+  }
+
+  void signal(String value) {
+    if (value.isEmpty || DateTime.now().difference(lastTyped).inSeconds < 3)
+      return;
+    lastTyped = DateTime.now();
+    unawaited(() async {
+      try {
+        await db.rpc('signal_typing', params: {'p_peer': peer});
+      } catch (_) {}
+    }());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final person = ref
+        .watch(contactsProvider)
+        .asData
+        ?.value
+        .where((p) => p['id'] == peer)
+        .firstOrNull;
+    final list = messages
+        .where(
+          (m) => m['body'].toString().toLowerCase().contains(
+            filter.text.toLowerCase(),
+          ),
+        )
+        .toList();
+    return CupertinoPageScaffold(
+      child: SafeArea(
+        child: Column(
+          children: [
+            Row(
+              children: [
+                CupertinoButton(
+                  onPressed: () => context.pop(),
+                  child: const Icon(CupertinoIcons.back),
+                ),
+                Expanded(
+                  child: Text(
+                    person?['display_name'] ??
+                        person?['username'] ??
+                        'Messages',
+                    style: subhead,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                CupertinoButton(
+                  onPressed: () => setState(() {
+                    searching = !searching;
+                    filter.clear();
+                  }),
+                  child: const Icon(CupertinoIcons.search),
+                ),
+              ],
+            ),
+            if (searching)
+              Field(
+                filter,
+                'Search loaded messages',
+                onChanged: (_) => setState(() {}),
+              ),
+            if (error)
+              Empty('Couldn’t refresh the conversation.', action: load),
+            Expanded(
+              child: loading
+                  ? const Center(child: CupertinoActivityIndicator())
+                  : ListView.builder(
+                      controller: scroll,
+                      reverse: true,
+                      padding: const EdgeInsets.all(16),
+                      itemCount: list.length + 1,
+                      itemBuilder: (ctx, i) {
+                        if (i == list.length)
+                          return messages.length >= limit
+                              ? CupertinoButton(
+                                  onPressed: () {
+                                    limit += 70;
+                                    load();
+                                  },
+                                  child: const Text('Load older messages'),
+                                )
+                              : const SizedBox.shrink();
+                        final m = list[i];
+                        final mine = m['sender_id'] == me;
+                        final parent = messages
+                            .where((x) => x['id'] == m['reply_to'])
+                            .firstOrNull;
+                        final emoji = reactions
+                            .where((x) => x['direct_message'] == m['id'])
+                            .map((r) => r['emoji'])
+                            .join(' ');
+                        return Align(
+                          alignment: mine
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: GestureDetector(
+                            onLongPress: () => actions(m),
+                            onDoubleTap: () => attempt(context, () async {
+                              await command(m['id'], 'react', '❤️');
+                              await load();
+                            }),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 10,
+                                horizontal: 15,
+                              ),
+                              constraints: BoxConstraints(
+                                maxWidth: MediaQuery.sizeOf(ctx).width * .76,
+                              ),
+                              decoration: BoxDecoration(
+                                color: mine ? const Color(0xFF063A50) : panel,
+                                borderRadius: BorderRadius.circular(19),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (parent != null)
+                                    Text(
+                                      '↳ ${parent['body']}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: caption,
+                                    ),
+                                  Text(m['body'], style: bodyText),
+                                  if (emoji.isNotEmpty) Text(emoji),
+                                  Text(
+                                    '${DateFormat.Hm().format(DateTime.parse(m['created_at']).toLocal())}${m['edited_at'] != null ? ' · Edited' : ''}${mine && m['read_at'] != null ? ' · Read' : ''}',
+                                    style: caption.copyWith(fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            if (typing) const Text('Typing…', style: caption),
+            if (edit != null || reply != null)
+              Row(
+                children: [
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(
+                      edit != null ? 'Editing message' : 'Replying',
+                      style: caption,
+                    ),
+                  ),
+                  CupertinoButton(
+                    onPressed: () => setState(() {
+                      edit = null;
+                      reply = null;
+                      draft.clear();
+                    }),
+                    child: const Icon(CupertinoIcons.xmark),
+                  ),
+                ],
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 6, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Field(
+                      draft,
+                      'Message',
+                      onChanged: signal,
+                      onSubmit: (_) => send(),
+                      maxLength: 4000,
+                    ),
+                  ),
+                  CupertinoButton(
+                    onPressed: sending ? null : send,
+                    child: const Icon(
+                      CupertinoIcons.arrow_up_circle_fill,
+                      size: 32,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AlertsScreen extends ConsumerWidget {
+  const AlertsScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(alertsProvider);
+    return CupertinoPageScaffold(
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(18),
+          children: [
+            Row(
+              children: [
+                CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: () => context.pop(),
+                  child: const Icon(CupertinoIcons.back),
+                ),
+                const Expanded(child: Text('Notifications', style: subhead)),
+                CupertinoButton(
+                  onPressed: () => attempt(context, () async {
+                    await db
+                        .from('notifications')
+                        .update({
+                          'read_at': DateTime.now().toUtc().toIso8601String(),
+                        })
+                        .eq('user_id', me)
+                        .isFilter('read_at', null);
+                    if (context.mounted) ref.invalidate(alertsProvider);
+                  }),
+                  child: const Text('Read all'),
+                ),
+              ],
+            ),
+            if (data.isLoading) const CupertinoActivityIndicator(),
+            if (data.hasError)
+              Empty(
+                'Couldn’t refresh.',
+                action: () => ref.invalidate(alertsProvider),
+              ),
+            if (data.asData?.value.isEmpty == true)
+              const Empty('All caught up.'),
+            for (final n in data.asData?.value ?? <RowData>[])
+              LineItem(
+                switch (n['kind']) {
+                  'dm' => 'New message',
+                  'session' => 'A room session started',
+                  'mention' => 'You were mentioned',
+                  'invitation' => 'Room invitation',
+                  'friend_request' => 'Friend request',
+                  _ => 'New activity',
+                },
+                detail: DateFormat.MMMd().add_Hm().format(
+                  DateTime.parse(n['created_at']).toLocal(),
+                ),
+                leading: Icon(
+                  CupertinoIcons.bell_fill,
+                  color: n['read_at'] == null ? cyan : dim,
+                ),
+                onTap: () => attempt(context, () async {
+                  await db
+                      .from('notifications')
+                      .update({
+                        'read_at': DateTime.now().toUtc().toIso8601String(),
+                      })
+                      .eq('id', n['id']);
+                  if (!context.mounted) return;
+                  ref.invalidate(alertsProvider);
+                  if (n['room_id'] != null) {
+                    await openRoom(context, n['room_id']);
+                  } else if (n['actor_id'] != null && n['kind'] == 'dm') {
+                    await context.push('/thread/${n['actor_id']}');
+                  } else {
+                    context.pop('messages');
+                  }
+                }),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

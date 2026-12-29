@@ -27,3 +27,11 @@ __pycache__/
 **/*service-account*.json
 **/*firebase-adminsdk*.json
 tools/mobile_probe/build/
+/build/
+/coverage/
+.idea/
+*.iml
+.DS_Store
+.flutter-plugins
+.packages
+.pub-cache/
