@@ -1,6 +1,7 @@
 {
   "workspace": [
     "./mosaic-media",
+    "./mosaic-playback",
     "./mosaic-upload",
     "./mosaic-voice",
     "./mosaic-worker",

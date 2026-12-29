@@ -1,3 +1,4 @@
+import { validateDocument } from "./document.ts";
 import { Image, ImageType } from "imagescript";
 import { Failure, readBytes, type Runtime, uuid, valid } from "../_shared/http.ts";
 import { api, authorize } from "../_shared/supabase.ts";
@@ -34,12 +35,25 @@ export async function upload(rt: Runtime, req: Request) {
   const room = req.headers.get("x-mosaic-room");
   const mime = req.headers.get("content-type");
   valid(uuid(room) && !new URL(req.url).search && !req.headers.has("content-encoding"));
-  if (mime !== "image/jpeg" && mime !== "image/png" && mime !== "image/webp") {
+  if (
+    !mime ||
+    ![
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "application/pdf",
+      "audio/wav",
+      "audio/mp4",
+      "video/mp4",
+      "text/plain",
+    ].includes(mime)
+  ) {
     throw new Failure(415, "unsupported_type");
   }
   const user = await authorize(rt, req, "upload");
   const bytes = await readBytes(req, 10_000_000);
-  await validateImage(bytes, mime);
+  if (mime.startsWith("image/")) await validateImage(bytes, mime);
+  else validateDocument(bytes, mime);
   const id = await user.rpc("reserve_file", { p_room: room, p_bytes: bytes.length, p_mime: mime });
   if (!uuid(id)) throw new Failure(403, "upload_denied");
 

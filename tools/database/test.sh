@@ -55,3 +55,4 @@ with psycopg.connect(autocommit=True) as conn:
         print("PASS", path.name)
 PY
 python3 supabase/tests/room_concurrency.py
+python3 tools/database/test_schedules.py

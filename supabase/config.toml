@@ -13,3 +13,6 @@ verify_jwt = true
 # service credentials. A user JWT or API key alone cannot run a job.
 [functions.mosaic-worker]
 verify_jwt = false
+
+[functions.mosaic-playback]
+verify_jwt = true

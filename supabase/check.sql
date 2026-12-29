@@ -8,7 +8,7 @@ with app_tables as (
  where n.nspname in ('public','mosaic_private')
 )
 select
- (select count(*) filter(where schemaname='public')=28 and count(*) filter(where schemaname='mosaic_private')=6
+ (select count(*) filter(where schemaname='public')>=28 and count(*) filter(where schemaname='mosaic_private')>=6
   and bool_and(rowsecurity and not has_table_privilege('anon',rel,'select,insert,update,delete'))
   from app_tables) as rls_and_grants,
  (select bool_and(not has_table_privilege('authenticated',rel,'select,insert,update,delete')

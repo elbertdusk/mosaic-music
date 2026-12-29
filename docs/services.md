@@ -11,7 +11,7 @@ for the binary upload route. Use lowercase hyphenated UUIDs.
 | `mosaic-media` | `{"provider":"audius","query":"artist name","kind":"artist"}` | Provider, kind and up to ten artist or track items | 20/minute |
 | `mosaic-media` | `{"provider":"youtube","query":"video title"}` | Provider, video kind and up to ten video items | 3/minute and 10/UTC day |
 | `mosaic-voice` | JSON with only `session_id` | `url`, `token`, `expires_in` in seconds | 10/minute |
-| `mosaic-upload` | Raw image and `x-mosaic-room` UUID | `file_id` | 5/minute |
+| `mosaic-upload` | Raw file and `x-mosaic-room` UUID | `file_id` | 5/minute |
 
 Handlers resolve identity with Auth, require non-anonymous Google accounts,
 then call `edge_quota` with the user's JWT. SQL also checks the current Auth
@@ -60,7 +60,8 @@ non-idempotent uploads after timeouts until room state has been reconciled.
 
 ## Room files
 
-Send exactly `image/jpeg`, `image/png` or `image/webp` as the content type.
+Use `image/jpeg`, `image/png`, `image/webp`, `application/pdf`, `text/plain`,
+`video/mp4`, `audio/mp4` or `audio/wav` as the content type.
 Multipart bodies, content encoding and URL query parameters are rejected.
 The development decoder accepts single-frame images up to 4,000,000 pixels
 and 10,000,000 input bytes, subject to the owner's smaller limit. The pixel
@@ -69,7 +70,13 @@ memory on representative phones' images before raising it. Verification
 includes actual byte count, format, trailer, dimensions and decoding.
 A valid image can still contain sensitive EXIF data. The original bytes are
 preserved. Add metadata privacy controls and content safety review before
-public sharing. Documents and other media need separate validators.
+public sharing. UTF-8 plain text has a 1 MB ceiling. The static PDF subset
+requires a classic cross-reference table and excludes common interactive
+actions, embedded files, forms, object streams and encryption. Supported
+containers include PCM WAV and non-fragmented MP4/M4A with corresponding track
+headers. These structural checks cannot guarantee safe or decodable content.
+Keep uploads in development until isolated malware scanning, renderer hardening,
+rights verification and abuse review are complete.
 
 1. The caller's JWT reserves a unique file ID through `reserve_file`.
 2. The server inserts into the private `room-files` bucket without upsert,
