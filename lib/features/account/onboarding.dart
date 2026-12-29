@@ -95,10 +95,22 @@ class _SetupState extends State<_SetupDialog> {
   );
 }
 
+Future<SupabaseClient?> requestDevelopmentConnection(BuildContext context) =>
+    showCupertinoDialog<SupabaseClient>(
+      context: context,
+      builder: (_) => const _SetupDialog(),
+    );
+
 class Welcome extends StatelessWidget {
-  const Welcome({super.key, required this.ready, required this.onConnect});
-  final ValueChanged<SupabaseClient> onConnect;
-  final bool ready;
+  const Welcome({
+    super.key,
+    required this.onSignIn,
+    required this.pending,
+    this.issue,
+  });
+  final VoidCallback onSignIn;
+  final bool pending;
+  final String? issue;
   @override
   Widget build(BuildContext context) => SafeArea(
     child: LayoutBuilder(
@@ -126,29 +138,23 @@ class Welcome extends StatelessWidget {
                   style: caption,
                 ),
                 const Spacer(),
-                Pill(
-                  label: 'Continue with Google',
-                  onPressed: () => attempt(context, () async {
-                    if (!ready) {
-                      if (!allowDebugSetup) {
-                        await notice(
-                          context,
-                          'The sign-in configuration is unavailable. Contact the developer.',
-                        );
-                        return;
-                      }
-                      final client = await showCupertinoDialog<SupabaseClient>(
-                        context: context,
-                        builder: (_) => const _SetupDialog(),
-                      );
-                      if (!context.mounted || client == null) return;
-                      onConnect(client);
-                    }
-                    if (!await signInWithGoogle()) {
-                      throw StateError('Sign-in unavailable');
-                    }
-                  }),
-                ),
+                if (issue != null) ...[
+                  Text(issue!, textAlign: TextAlign.center, style: caption),
+                  const SizedBox(height: 16),
+                ],
+                if (pending)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Column(
+                      children: [
+                        CupertinoActivityIndicator(),
+                        SizedBox(height: 12),
+                        Text('Finishing sign-in…', style: caption),
+                      ],
+                    ),
+                  )
+                else
+                  Pill(label: 'Continue with Google', onPressed: onSignIn),
                 const SizedBox(height: 18),
                 const Text(
                   'Better Together.',

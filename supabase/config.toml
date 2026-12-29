@@ -1,5 +1,9 @@
 project_id = "mosaic"
 
+# Local auth only. Mirror this exact path in the hosted Redirect URLs list.
+[auth]
+additional_redirect_urls = ["app.elbertdusk.mosaic://auth/callback"]
+
 [functions.mosaic-media]
 verify_jwt = true
 

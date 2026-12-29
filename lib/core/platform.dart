@@ -13,7 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _url = String.fromEnvironment('SUPABASE_URL');
 const _key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-const _callback = 'app.elbertdusk.mosaic://auth/callback';
+const mosaicCallback = 'app.elbertdusk.mosaic://auth/callback';
 const _firebaseEnabled = bool.fromEnvironment('ENABLE_FIREBASE');
 // Keep PKCE and the session on this device. Allow token renewal while a
 // permitted audio session continues after the device locks.
@@ -174,12 +174,46 @@ Future<SupabaseClient> _initialize(String url, String key) async {
   return client;
 }
 
-Future<bool> signInWithGoogle() =>
-    Supabase.instance.client.auth.signInWithOAuth(
-      OAuthProvider.google,
-      redirectTo: _callback,
-      authScreenLaunchMode: LaunchMode.externalApplication,
+// Only a timestamp survives an OS-initiated process restart. This changes
+// presentation only. Supabase owns the secure PKCE verifier and exchange.
+const _pendingGoogle = 'mosaic.google.started';
+bool recentGoogleLaunch(String? stamp, DateTime now) {
+  final start = DateTime.tryParse(stamp ?? '');
+  if (start == null) return false;
+  final age = now.difference(start);
+  return !age.isNegative && age < const Duration(minutes: 10);
+}
+
+Future<bool> restoreGoogleLaunch() async {
+  try {
+    return recentGoogleLaunch(
+      await _storage.read(key: _pendingGoogle),
+      DateTime.now(),
     );
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> finishGoogleLaunch() async {
+  try {
+    await _storage.delete(key: _pendingGoogle);
+  } catch (_) {
+    // A stale marker expires automatically and never grants access.
+  }
+}
+
+Future<bool> signInWithGoogle() async {
+  await _storage.write(
+    key: _pendingGoogle,
+    value: DateTime.now().toUtc().toIso8601String(),
+  );
+  return Supabase.instance.client.auth.signInWithOAuth(
+    OAuthProvider.google,
+    redirectTo: mosaicCallback,
+    authScreenLaunchMode: LaunchMode.externalApplication,
+  );
+}
 
 FirebaseMessaging? _messaging;
 StreamSubscription<String>? _tokenChanges;

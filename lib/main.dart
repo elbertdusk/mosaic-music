@@ -21,20 +21,26 @@ import 'features/rooms/room_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final resumeGoogle = await restoreGoogleLaunch();
   SupabaseClient? client;
   try {
     client = await initializePlatform();
   } catch (_) {
     /* Show a safe configuration error in the welcome screen. */
   }
-  runApp(ProviderScope(child: MosaicApp(client: client)));
-  if (client != null) {
-    unawaited(MediaCoordinator.instance.initialize().catchError((Object _) {}));
-  }
+  runApp(
+    ProviderScope(
+      child: MosaicApp(
+        client: client,
+        resumeGoogle: resumeGoogle && client != null,
+      ),
+    ),
+  );
 }
 
 class MosaicApp extends StatefulWidget {
-  const MosaicApp({super.key, this.client});
+  const MosaicApp({super.key, this.client, this.resumeGoogle = false});
+  final bool resumeGoogle;
   final SupabaseClient? client;
   @override
   State<MosaicApp> createState() => _MosaicAppState();
@@ -56,6 +62,7 @@ class _MosaicAppState extends State<MosaicApp> {
         builder: (_, _) => _Gate(
           client: connection,
           returning: returning,
+          resumeGoogle: widget.resumeGoogle,
           onConnect: (value) => connection = value,
         ),
       ),
@@ -106,11 +113,12 @@ class _Gate extends ConsumerStatefulWidget {
   const _Gate({
     required this.client,
     required this.returning,
+    required this.resumeGoogle,
     required this.onConnect,
   });
   final ValueChanged<SupabaseClient> onConnect;
   final SupabaseClient? client;
-  final bool returning;
+  final bool returning, resumeGoogle;
   @override
   ConsumerState<_Gate> createState() => _GateState();
 }
@@ -121,10 +129,88 @@ class _GateState extends ConsumerState<_Gate> {
   bool waiting = false, failed = false;
   int generation = 0;
   String? uid;
+  Timer? timeout;
+  late final AppLifecycleListener lifecycle;
+  bool pending = false, starting = false;
+  String? loginIssue;
+
   @override
   void initState() {
     super.initState();
+    lifecycle = AppLifecycleListener(
+      onPause: () => timeout?.cancel(),
+      onResume: waitForCallback,
+    );
     if (widget.client != null) bind(widget.client!);
+    if (widget.resumeGoogle) {
+      if (uid == null) {
+        pending = true;
+        waitForCallback();
+      } else {
+        unawaited(finishGoogleLaunch());
+      }
+    }
+  }
+
+  void waitForCallback() {
+    timeout?.cancel();
+    if (!pending || uid != null) return;
+    timeout = Timer(const Duration(seconds: 10), () {
+      if (!mounted || !pending || uid != null) return;
+      endAttempt(
+        allowDebugSetup
+            ? 'Sign-in did not return to Mosaic. If you saw localhost, add $mosaicCallback to Supabase Redirect URLs, then try again.'
+            : 'Sign-in did not finish. Please try again.',
+      );
+    });
+  }
+
+  void endAttempt(String? issue) {
+    timeout?.cancel();
+    unawaited(finishGoogleLaunch());
+    setState(() {
+      pending = false;
+      loginIssue = issue;
+    });
+  }
+
+  Future<void> beginGoogle() async {
+    if (starting || pending || uid != null) return;
+    starting = true;
+    try {
+      if (sub == null) {
+        if (!allowDebugSetup) {
+          await notice(
+            context,
+            'The sign-in configuration is unavailable. Contact the developer.',
+          );
+          return;
+        }
+        final client = await requestDevelopmentConnection(context);
+        if (!mounted || client == null) return;
+        widget.onConnect(client);
+        bind(client);
+        if (uid != null) {
+          setState(() {});
+          return;
+        }
+      }
+      setState(() {
+        loginIssue = null;
+        pending = true;
+      });
+      if (!await signInWithGoogle()) throw StateError('Unavailable');
+      if (mounted &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        waitForCallback();
+      }
+    } catch (_) {
+      if (mounted && uid == null) {
+        endAttempt('Could not open Google. Try again.');
+      }
+    } finally {
+      starting = false;
+    }
   }
 
   void bind(SupabaseClient client) {
@@ -137,7 +223,11 @@ class _GateState extends ConsumerState<_Gate> {
       (state) {
         if (!mounted || state.session?.user.id == uid) return;
         uid = state.session?.user.id;
+        timeout?.cancel();
+        unawaited(finishGoogleLaunch());
         setState(() {
+          pending = false;
+          loginIssue = null;
           account = null;
           failed = false;
           waiting = uid != null;
@@ -159,10 +249,8 @@ class _GateState extends ConsumerState<_Gate> {
         }
       },
       onError: (Object _) {
-        if (mounted) {
-          unawaited(
-            notice(context, 'Sign-in could not finish. Please try again.'),
-          );
+        if (mounted && uid == null) {
+          endAttempt('Sign-in could not finish. Please try again.');
         }
       },
     );
@@ -173,6 +261,12 @@ class _GateState extends ConsumerState<_Gate> {
     try {
       final loaded = await Account.load();
       if (mounted && ticket == generation) {
+        // Do not allocate WebRTC and audio engines on the OAuth return path.
+        if (loaded != null) {
+          unawaited(
+            MediaCoordinator.instance.initialize().catchError((Object _) {}),
+          );
+        }
         setState(() {
           account = loaded;
           failed = false;
@@ -206,6 +300,8 @@ class _GateState extends ConsumerState<_Gate> {
 
   @override
   void dispose() {
+    lifecycle.dispose();
+    timeout?.cancel();
     sub?.cancel();
     super.dispose();
   }
@@ -218,20 +314,7 @@ class _GateState extends ConsumerState<_Gate> {
         : failed
         ? Center(child: Empty('We couldn’t load your account.', action: reload))
         : uid == null
-        ? Welcome(
-            ready: sub != null,
-            onConnect: (client) {
-              if (!mounted) return;
-              widget.onConnect(client);
-              bind(client);
-              setState(() {});
-              unawaited(
-                MediaCoordinator.instance.initialize().catchError(
-                  (Object _) {},
-                ),
-              );
-            },
-          )
+        ? Welcome(onSignIn: beginGoogle, pending: pending, issue: loginIssue)
         : a == null
         ? Onboarding(key: ValueKey(uid), onFinish: reload)
         : HomeShell(
@@ -245,6 +328,7 @@ class _GateState extends ConsumerState<_Gate> {
       child: BrandFlight(
         home: a != null,
         returning: widget.returning,
+        skipOpening: widget.resumeGoogle,
         child: child,
       ),
     );

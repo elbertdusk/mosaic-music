@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'design.dart';
@@ -11,8 +13,9 @@ class BrandFlight extends StatefulWidget {
     required this.home,
     required this.returning,
     required this.child,
+    this.skipOpening = false,
   });
-  final bool home, returning;
+  final bool home, returning, skipOpening;
   final Widget child;
   @override
   State<BrandFlight> createState() => _BrandFlightState();
@@ -20,30 +23,58 @@ class BrandFlight extends StatefulWidget {
 
 class _BrandFlightState extends State<BrandFlight>
     with SingleTickerProviderStateMixin {
-  late final AnimationController clock = AnimationController(vsync: this);
+  // Wait for the first layout and bound progress per frame. A slow GPU or
+  // first shader compilation must not skip the entire formation sequence.
+  final clock = ValueNotifier<double>(0);
+  late final Ticker frames = createTicker(_tick);
+  late final AppLifecycleListener lifecycle;
+  Duration? last;
   bool started = false, tapped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    lifecycle = AppLifecycleListener(onPause: _finish);
+  }
+
+  void _finish() {
+    if (frames.isActive) frames.stop();
+    clock.value = 1;
+  }
+
+  void _tick(Duration elapsed) {
+    final previous = last;
+    last = elapsed;
+    if (previous == null) return;
+    final delta = (elapsed - previous).inMicroseconds.clamp(0, 50000);
+    final duration = widget.returning ? 850000 : 2450000;
+    final next = (clock.value + delta / duration).clamp(0.0, 1.0);
+    if (next >= .56 && !tapped) {
+      tapped = true;
+      HapticFeedback.lightImpact();
+    }
+    clock.value = next;
+    if (next >= 1) frames.stop();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      clock.value = 1;
+    if (MediaQuery.disableAnimationsOf(context) || widget.skipOpening) {
       started = true;
+      _finish();
     }
-    if (!started) {
-      started = true;
-      clock.duration = Duration(milliseconds: widget.returning ? 850 : 2350);
-      clock.addListener(() {
-        if (clock.value >= .56 && !tapped) {
-          tapped = true;
-          HapticFeedback.lightImpact();
-        }
-      });
-      clock.forward();
-    }
+    if (started) return;
+    started = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && clock.value < 1) frames.start();
+    });
   }
 
   @override
   void dispose() {
+    lifecycle.dispose();
+    frames.dispose();
     clock.dispose();
     super.dispose();
   }
@@ -85,7 +116,18 @@ class _BrandFlightState extends State<BrandFlight>
                 return Stack(
                   fit: StackFit.expand,
                   children: [
+                    if (home < 1 && reveal > 0)
+                      IgnorePointer(
+                        child: Opacity(
+                          opacity: reveal * (1 - home),
+                          child: const RepaintBoundary(
+                            key: ValueKey('welcome-particles'),
+                            child: CustomPaint(painter: _WelcomeSky()),
+                          ),
+                        ),
+                      ),
                     IgnorePointer(
+                      key: const ValueKey('brand-content'),
                       ignoring: t < .88,
                       child: Opacity(
                         opacity: reveal,
@@ -95,9 +137,14 @@ class _BrandFlightState extends State<BrandFlight>
                         ),
                       ),
                     ),
-                    if (t < .57)
-                      RepaintBoundary(
-                        child: CustomPaint(painter: _Formation(t, mid)),
+                    if (t < .59)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: RepaintBoundary(
+                            key: const ValueKey('opening-particles'),
+                            child: CustomPaint(painter: _Formation(t, mid)),
+                          ),
+                        ),
                       ),
                     Positioned(
                       left: center.dx - size / 2,
@@ -106,7 +153,7 @@ class _BrandFlightState extends State<BrandFlight>
                       height: size * .584,
                       child: IgnorePointer(
                         child: Opacity(
-                          opacity: ((t - .36) * 10).clamp(0, 1),
+                          opacity: ((t - .405) * 10).clamp(0, 1),
                           child: SvgPicture.asset(
                             'assets/brand/monogram.svg',
                             colorFilter: ColorFilter.mode(
@@ -148,31 +195,58 @@ class _Formation extends CustomPainter {
     return (
       source: Offset(r.nextDouble(), r.nextDouble()),
       destination: Offset((u - .5) * 142, (y - .5) * 82),
-      delay: r.nextDouble() * .12,
-      size: .5 + r.nextDouble() * 1.3,
+      delay: r.nextDouble() * .075,
+      size: .9 + r.nextDouble() * 1.25,
     );
   });
   @override
   void paint(Canvas c, Size s) {
     final brush = Paint();
+    final halo = Paint();
+    final dissolve = ((.59 - t) / .11).clamp(0.0, 1.0);
     for (final p in points) {
-      final v = ((t - p.delay) / .35).clamp(0.0, 1.0);
-      if (v == 0) continue;
+      final alpha = ((t - p.delay) / .06).clamp(0.0, 1.0) * dissolve;
+      if (alpha == 0) continue;
+      final v = ((t - .105 - p.delay) / .315).clamp(0.0, 1.0);
       final from = Offset(p.source.dx * s.width, p.source.dy * s.height);
       final pos = Offset.lerp(
         from,
         center + p.destination,
         Curves.easeInOutCubic.transform(v),
       )!;
-      brush.color = snow.withValues(
-        alpha: (v * 5).clamp(0.0, 1.0) * ((.55 - t) * 10).clamp(0.0, 1.0),
-      );
+      if (p.size > 1.7) {
+        halo.color = snow.withValues(alpha: alpha * .12);
+        c.drawCircle(pos, p.size * 2.15, halo);
+      }
+      brush.color = const Color(0xFFFFFFFF).withValues(alpha: alpha);
       c.drawCircle(pos, p.size, brush);
     }
   }
 
   @override
   bool shouldRepaint(_Formation old) => old.t != t || old.center != center;
+}
+
+// No idle ticker. Keep the central copy clear, including in Reduce Motion.
+class _WelcomeSky extends CustomPainter {
+  const _WelcomeSky();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final brush = Paint();
+    for (final point in _Formation.points.take(124)) {
+      final p = point.source;
+      if (p.dx > .08 && p.dx < .92 && p.dy > .31) continue;
+      brush.color = snow.withValues(alpha: .16 + point.delay * 6);
+      canvas.drawCircle(
+        Offset(p.dx * size.width, p.dy * size.height),
+        point.size * .65,
+        brush,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WelcomeSky old) => false;
 }
 
 class Atmosphere extends CustomPainter {

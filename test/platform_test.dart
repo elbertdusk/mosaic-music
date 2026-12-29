@@ -6,6 +6,20 @@ import 'package:mosaic/core/platform.dart';
 void main() {
   const origin = 'app.elbertdusk.mosaic://auth/callback';
 
+  test('a browser launch marker expires and never accepts future times', () {
+    final now = DateTime.utc(2026, 12, 24, 18);
+    for (final stamp in [
+      null,
+      '',
+      'invalid',
+      '2026-12-24T18:00:01Z',
+      '2026-12-24T17:50:00Z',
+    ]) {
+      expect(recentGoogleLaunch(stamp, now), isFalse);
+    }
+    expect(recentGoogleLaunch('2026-12-24T17:50:01Z', now), isTrue);
+  });
+
   test('a single nonempty PKCE result goes to the native callback', () {
     expect(isMosaicAuthCallback(Uri.parse('$origin?code=fixture')), isTrue);
     expect(
@@ -43,6 +57,12 @@ void main() {
     ).readAsStringSync();
     final ios = File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(origin, mosaicCallback);
+    expect(
+      File('supabase/config.toml').readAsStringSync(),
+      contains('additional_redirect_urls = ["$origin"]'),
+    );
+    expect(manifest, contains('android:launchMode="singleTask"'));
     expect(android, contains('applicationId = "$id"'));
     expect(android, contains('namespace = "$id"'));
     expect(

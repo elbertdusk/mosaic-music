@@ -52,6 +52,25 @@ void main() {
   );
 
   testWidgets(
+    'restoring a browser attempt skips the intro and never relaunches login',
+    (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(child: MosaicApp(resumeGoogle: true)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Finishing sign-in…'), findsOneWidget);
+      expect(find.byKey(const ValueKey('opening-particles')), findsNothing);
+      expect(find.text('Continue with Google'), findsNothing);
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('localhost'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Connect to mosaic-dev'), findsNothing);
+      expect(find.byKey(const ValueKey('opening-particles')), findsNothing);
+    },
+  );
+
+  testWidgets(
     'debug setup can be cancelled on a small phone without signing in',
     (tester) async {
       tester.view.physicalSize = const Size(340, 600);
