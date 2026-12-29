@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import 'package:mosaic/core/google_identity.dart';
 
-class Driver extends GoogleSignInPlatform {
+class Driver extends Fake implements GoogleSignInPlatform {
   InitParameters? setup;
   bool cancel = false;
   int calls = 0;
