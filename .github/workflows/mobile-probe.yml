@@ -63,3 +63,60 @@ jobs:
           name: mosaic-android-debug
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 1
+      # Optional transfer for workspaces with a 32 MiB limit per artifact.
+      - name: Prepare bounded APK parts for verification
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[apk-parts]')
+        run: |
+          mkdir transfer
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          sha256sum "$apk" | cut -d' ' -f1 > transfer/sha256
+          split --bytes=28M -d "$apk" transfer/part
+          test ! -f transfer/part06
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part00') != ''
+        with:
+          name: mosaic-part00
+          path: |
+            transfer/part00
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part01') != ''
+        with:
+          name: mosaic-part01
+          path: |
+            transfer/part01
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part02') != ''
+        with:
+          name: mosaic-part02
+          path: |
+            transfer/part02
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part03') != ''
+        with:
+          name: mosaic-part03
+          path: |
+            transfer/part03
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part04') != ''
+        with:
+          name: mosaic-part04
+          path: |
+            transfer/part04
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part05') != ''
+        with:
+          name: mosaic-part05
+          path: |
+            transfer/part05
+            transfer/sha256
+          retention-days: 1
