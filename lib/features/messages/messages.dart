@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/data.dart';
 import '../../core/design.dart';
 import '../discovery/directory.dart';
+import '../rooms/room_actions.dart' show roomPrompt;
 
 final requestsProvider = FutureProvider.autoDispose<List<RowData>>(
   (ref) async => rows(await db.rpc('pending_requests')),
@@ -18,12 +19,14 @@ final activityProvider = FutureProvider.autoDispose<List<RowData>>(
 
 String activityLine(RowData peer, List<RowData> activity) {
   final current = activity.where((a) => a['id'] == peer['id']).firstOrNull;
-  if (current?['listening'] != null)
+  if (current?['listening'] != null) {
     return 'Listening to ${current!['listening']}';
+  }
   if (current?['room_title'] != null) return 'In ${current!['room_title']}';
   if (current?['online'] == true) return 'Online';
-  if (current?['last_seen'] != null)
+  if (current?['last_seen'] != null) {
     return 'Last seen ${DateFormat.MMMd().add_Hm().format(DateTime.parse(current!['last_seen']).toLocal())}';
+  }
   return '@${peer['username']}';
 }
 
@@ -84,8 +87,9 @@ class _MessagesState extends ConsumerState<MessagesTab> {
               ? 'Block this person and remove the friendship?'
               : 'Remove this friend?',
           action == 'block' ? 'Block' : 'Remove',
-        ))
+        )) {
       return;
+    }
     if (!mounted) return;
     setState(() => busy = true);
     await attempt(context, () async {
@@ -256,6 +260,18 @@ class _MessagesState extends ConsumerState<MessagesTab> {
   }
 }
 
+bool visibleMessage(RowData message, DateTime now) {
+  final expiry = message['expires_at'];
+  return expiry == null ||
+      (expiry is String && DateTime.tryParse(expiry)?.isAfter(now) == true);
+}
+
+bool canForwardText(RowData message, String sender) =>
+    message['sender_id'] == sender &&
+    message['expires_at'] == null &&
+    message['kind'] == 'text' &&
+    message['attachment_ref'] == null;
+
 class ThreadScreen extends ConsumerStatefulWidget {
   const ThreadScreen({super.key, required this.peer});
   final String peer;
@@ -274,7 +290,7 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
       typing = false,
       searching = false,
       error = false;
-  Timer? expiry, debounce, retry;
+  Timer? expiry, debounce, retry, disappearance;
   int limit = 70, rev = 0;
   DateTime lastTyped = DateTime(2000);
   String get peer => widget.peer;
@@ -304,6 +320,7 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
 
   @override
   void dispose() {
+    disappearance?.cancel();
     expiry?.cancel();
     debounce?.cancel();
     retry?.cancel();
@@ -312,6 +329,28 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
     scroll.dispose();
     unawaited(db.removeChannel(channel));
     super.dispose();
+  }
+
+  void prune() {
+    disappearance?.cancel();
+    final now = DateTime.now();
+    messages = messages.where((m) => visibleMessage(m, now)).toList();
+    if (edit != null && !messages.any((m) => m['id'] == edit)) {
+      draft.clear();
+      edit = null;
+    }
+    if (reply != null && !messages.any((m) => m['id'] == reply)) reply = null;
+    DateTime? next;
+    for (final row in messages) {
+      if (row['expires_at'] == null) continue;
+      final date = DateTime.parse(row['expires_at']);
+      if (next == null || date.isBefore(next)) next = date;
+    }
+    if (next != null) {
+      disappearance = Timer(next.difference(now), () {
+        if (mounted) setState(prune);
+      });
+    }
   }
 
   Future<void> load() async {
@@ -346,25 +385,28 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
           : DateTime.tryParse(signal['typing_until']);
       setState(() {
         messages = result;
+        prune();
         reactions = emotes;
         loading = false;
         error = false;
         typing = until?.isAfter(DateTime.now()) ?? false;
       });
       expiry?.cancel();
-      if (typing)
+      if (typing) {
         expiry = Timer(until!.difference(DateTime.now()), () {
           if (mounted) setState(() => typing = false);
         });
+      }
       if (ModalRoute.of(context)?.isCurrent == true) {
         await db.rpc('read_thread', params: {'p_peer': peer});
       }
     } catch (_) {
-      if (mounted && ticket == rev)
+      if (mounted && ticket == rev) {
         setState(() {
           loading = false;
           error = true;
         });
+      }
     }
   }
 
@@ -408,10 +450,76 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
       'reply': 'Reply',
       'react': 'React',
       'copy': 'Copy',
-      if (mine) ...{'edit': 'Edit', 'delete': 'Delete'},
+      if (mine) ...{
+        if (msg['forwarded'] != true) 'edit': 'Edit',
+        if (msg['pinned_at'] == null) 'pin': 'Pin' else 'unpin': 'Unpin',
+        if (canForwardText(msg, me)) 'forward': 'Forward',
+        'delete': 'Delete',
+      } else
+        'report': 'Report message',
     });
     if (!mounted || action == null) return;
+    if (!messages.any(
+      (m) => m['id'] == msg['id'] && visibleMessage(m, DateTime.now()),
+    )) {
+      return;
+    }
     switch (action) {
+      case 'pin':
+      case 'unpin':
+        await attempt(context, () async {
+          await command(msg['id'], action);
+          await load();
+        });
+      case 'report':
+        final reason = await roomPrompt(
+          context,
+          'Report this message',
+          hint: 'What happened?',
+          length: 500,
+        );
+        if (!mounted || reason == null || reason.isEmpty) return;
+        await attempt(context, () async {
+          await db.from('reports').insert({
+            'target_id': msg['id'],
+            'target_type': 'direct_message',
+            'reporter_id': me,
+            'reason': reason,
+          });
+          if (mounted) {
+            await notice(context, 'Thank you. Your report has been submitted.');
+          }
+        });
+      case 'forward':
+        final choices = {
+          for (final person
+              in ref.read(contactsProvider).asData?.value ?? <RowData>[])
+            if (person['relation'] == 'friend' && person['id'] != peer)
+              person['id'] as String: '@${person['username']}',
+        };
+        if (choices.isEmpty) {
+          await notice(context, 'No other friends to forward to.');
+          return;
+        }
+        final target = await menu(
+          context,
+          choices,
+          title: 'Forward your text to a friend',
+        );
+        if (!mounted || target == null) return;
+        if (!await confirm(
+              context,
+              'Send this text to ${choices[target]}?',
+              'Forward',
+            ) ||
+            !mounted) {
+          return;
+        }
+        await attempt(context, () async {
+          await command(msg['id'], 'forward', target);
+          ref.invalidate(contactsProvider);
+          if (mounted) await notice(context, 'Message forwarded.');
+        });
       case 'copy':
         await Clipboard.setData(ClipboardData(text: msg['body']));
       case 'reply':
@@ -425,11 +533,12 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
         final emoji = await menu(context, {
           for (final e in ['❤️', '😂', '🔥', '👍', '😢', '🎶']) e: e,
         });
-        if (mounted && emoji != null)
+        if (mounted && emoji != null) {
           await attempt(context, () async {
             await command(msg['id'], 'react', emoji);
             await load();
           });
+        }
       case 'delete':
         if (await confirm(
               context,
@@ -446,8 +555,9 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
   }
 
   void signal(String value) {
-    if (value.isEmpty || DateTime.now().difference(lastTyped).inSeconds < 3)
+    if (value.isEmpty || DateTime.now().difference(lastTyped).inSeconds < 3) {
       return;
+    }
     lastTyped = DateTime.now();
     unawaited(() async {
       try {
@@ -464,6 +574,14 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
         ?.value
         .where((p) => p['id'] == peer)
         .firstOrNull;
+    final theme =
+        ref.watch(preferencesProvider).asData?.value['chat_theme'] as String?;
+    final pinned = messages.where((m) => m['pinned_at'] != null).toList()
+      ..sort(
+        (a, b) => DateTime.parse(
+          b['pinned_at'],
+        ).compareTo(DateTime.parse(a['pinned_at'])),
+      );
     final list = messages
         .where(
           (m) => m['body'].toString().toLowerCase().contains(
@@ -499,6 +617,28 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
                 ),
               ],
             ),
+            if (!searching && pinned.isNotEmpty)
+              CupertinoButton(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                onPressed: () => actions(pinned.first),
+                child: Row(
+                  children: [
+                    const Icon(CupertinoIcons.pin_fill, size: 15, color: cyan),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        pinned.first['body'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: caption,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (searching)
               Field(
                 filter,
@@ -516,16 +656,17 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
                       padding: const EdgeInsets.all(16),
                       itemCount: list.length + 1,
                       itemBuilder: (ctx, i) {
-                        if (i == list.length)
-                          return messages.length >= limit
+                        if (i == list.length) {
+                          return messages.length >= limit && limit < 1000
                               ? CupertinoButton(
                                   onPressed: () {
-                                    limit += 70;
+                                    limit = (limit + 70).clamp(1, 1000);
                                     load();
                                   },
                                   child: const Text('Load older messages'),
                                 )
                               : const SizedBox.shrink();
+                        }
                         final m = list[i];
                         final mine = m['sender_id'] == me;
                         final parent = messages
@@ -555,12 +696,16 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
                                 maxWidth: MediaQuery.sizeOf(ctx).width * .76,
                               ),
                               decoration: BoxDecoration(
-                                color: mine ? const Color(0xFF063A50) : panel,
+                                color: bubbleColor(theme, mine),
                                 borderRadius: BorderRadius.circular(19),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (m['forwarded'] == true)
+                                    const Text('Forwarded', style: caption),
+                                  if (m['pinned_at'] != null)
+                                    const Text('Pinned', style: caption),
                                   if (parent != null)
                                     Text(
                                       '↳ ${parent['body']}',

@@ -49,6 +49,7 @@ class InboxUpdates {
       'direct_messages',
       'notifications',
       'friendships',
+      'message_requests',
       'room_invites',
       'room_signals',
     ]) {

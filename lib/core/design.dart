@@ -11,6 +11,12 @@ const cyan = Color(0xFF00D4FF),
     mint = Color(0xFF30D158),
     coral = Color(0xFFFF453A),
     panel = Color(0xFF16161B);
+Color bubbleColor(String? theme, bool mine) => switch (theme) {
+  'aurora' => mine ? const Color(0xFF00506A) : const Color(0xFF122C38),
+  'midnight' => mine ? const Color(0xFF303058) : const Color(0xFF191929),
+  _ => mine ? const Color(0xFF063A50) : panel,
+};
+
 const edge = Color(0x22FFFFFF);
 const heading = TextStyle(
   color: snow,

@@ -37,11 +37,12 @@ class _SetupState extends State<_SetupDialog> {
       final client = await connectDevelopment(keyField.text.trim());
       if (mounted) Navigator.pop(context, client);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           busy = false;
           failed = true;
         });
+      }
     }
   }
 

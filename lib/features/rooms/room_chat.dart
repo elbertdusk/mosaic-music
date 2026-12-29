@@ -1,18 +1,20 @@
 import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/data.dart' show preferencesProvider;
 import '../../core/design.dart';
 import 'room_actions.dart';
 import 'room_controller.dart';
 
-class RoomChat extends StatefulWidget {
+class RoomChat extends ConsumerStatefulWidget {
   const RoomChat({super.key, required this.room});
   final RoomController room;
   @override
-  State<RoomChat> createState() => _RoomChatState();
+  ConsumerState<RoomChat> createState() => _RoomChatState();
 }
 
-class _RoomChatState extends State<RoomChat> {
+class _RoomChatState extends ConsumerState<RoomChat> {
   final draft = TextEditingController();
   final focus = FocusNode();
   RoomController get room => widget.room;
@@ -200,6 +202,8 @@ class _RoomChatState extends State<RoomChat> {
 
   @override
   Widget build(BuildContext context) {
+    final theme =
+        ref.watch(preferencesProvider).asData?.value['chat_theme'] as String?;
     final typing = room.people
         .where((p) => p['user_id'] != room.uid && future(p['typing_until']))
         .map((p) => p['name'])
@@ -327,7 +331,7 @@ class _RoomChatState extends State<RoomChat> {
                             vertical: 10,
                           ),
                           decoration: BoxDecoration(
-                            color: mine ? const Color(0xFF073B49) : panel,
+                            color: bubbleColor(theme, mine),
                             borderRadius: BorderRadius.circular(19),
                           ),
                           child: Column(
