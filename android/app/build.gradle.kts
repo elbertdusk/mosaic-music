@@ -27,6 +27,14 @@ android {
         versionName = flutter.versionName
     }
 
+    // Optional sideload build for testing OEM installers on Android 11.
+    // AGP also sets extractNativeLibs for the compressed JNI payload.
+    if (providers.gradleProperty("mosaicCompat").orNull == "true") {
+        packaging {
+            jniLibs.useLegacyPackaging = true
+        }
+    }
+
     // Android supplies a local debug key. Never reuse it for distribution.
     buildTypes {
         release {
