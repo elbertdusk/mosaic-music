@@ -102,7 +102,7 @@ class _BrandFlightState extends State<BrandFlight>
                     );
                 final anchor = Offset.lerp(
                   Offset(mid.dx, safe.top + 57),
-                  Offset(45, safe.top + 33),
+                  Offset(45 + safe.left, safe.top + 33),
                   home,
                 )!;
                 final center = Offset.lerp(mid, anchor, drive)!;
@@ -116,6 +116,14 @@ class _BrandFlightState extends State<BrandFlight>
                 return Stack(
                   fit: StackFit.expand,
                   children: [
+                    if (reveal > 0)
+                      Opacity(
+                        opacity: reveal,
+                        child: AnimatedBackdrop(
+                          loop: widget.home,
+                          welcome: !widget.home,
+                        ),
+                      ),
                     if (home < 1 && reveal > 0)
                       IgnorePointer(
                         child: Opacity(

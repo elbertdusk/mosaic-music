@@ -2,13 +2,14 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/brand.dart';
+import '../../core/orbit.dart';
+import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import '../../core/data.dart';
 import '../../core/design.dart';
 import '../../core/session.dart';
 import '../../core/local.dart';
 
-EdgeInsets pageInsets(BuildContext context) =>
-    EdgeInsets.fromLTRB(22, MediaQuery.paddingOf(context).top + 84, 22, 180);
+EdgeInsets pageInsets(BuildContext context) => screenInsets(context);
 Future<void> openRoom(BuildContext context, String id) async {
   final current = activeRoom.value;
   if (current != null && current.id != id) {
@@ -68,7 +69,8 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
               r['title'].toString().toLowerCase().contains(query) &&
               (mode == 0 ||
                   mode == 1 && r['session_id'] != null ||
-                  mode == 2 && r['member'] == true),
+                  mode == 2 && r['member'] == true ||
+                  mode == 3 && saved.contains(r['id'])),
         )
         .toList();
     final yours = [
@@ -76,7 +78,7 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
       ...all.where((r) => r['member'] == true && !saved.contains(r['id'])),
     ];
     final live = all.where((r) => r['session_id'] != null).toList();
-    final pick = live.firstOrNull ?? yours.firstOrNull;
+    final pick = live.firstOrNull ?? yours.firstOrNull ?? all.firstOrNull;
     final hour = DateTime.now().hour;
     final greeting = hour < 12
         ? 'Good morning'
@@ -101,17 +103,33 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
             children: [
               if (explore) ...[
                 const Text('Explore', style: heading),
-                const SizedBox(height: 22),
-                Field(
-                  search,
-                  'Search rooms or paste a room ID',
-                  prefix: const Padding(
-                    padding: EdgeInsets.only(left: 15),
-                    child: Icon(CupertinoIcons.search, color: dim),
-                  ),
-                  onChanged: (s) =>
-                      setState(() => query = s.trim().toLowerCase()),
+                const SizedBox(height: 6),
+                Text(
+                  '${live.length} live now  ·  ${all.length} rooms',
+                  style: caption,
                 ),
+                const SizedBox(height: 20),
+                if (nativeGlass)
+                  ng.LiquidGlassSearchBar(
+                    placeholder: 'Room name or ID',
+                    expandable: false,
+                    initiallyExpanded: true,
+                    tint: cyan,
+                    onChanged: (value) =>
+                        setState(() => query = value.trim().toLowerCase()),
+                    onCancelTap: () => setState(() => query = ''),
+                  )
+                else
+                  Field(
+                    search,
+                    'Search rooms or paste a room ID',
+                    prefix: const Padding(
+                      padding: EdgeInsets.only(left: 15),
+                      child: Icon(CupertinoIcons.search, color: dim),
+                    ),
+                    onChanged: (s) =>
+                        setState(() => query = s.trim().toLowerCase()),
+                  ),
                 const SizedBox(height: 16),
                 if (RegExp(
                   r'^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$',
@@ -120,12 +138,13 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                     label: 'Open room',
                     onPressed: () => openRoom(context, query),
                   ),
-                CupertinoSlidingSegmentedControl<int>(
+                GlassSegments<int>(
                   groupValue: mode,
                   children: const {
                     0: Text('All'),
                     1: Text('Live'),
                     2: Text('Joined'),
+                    3: Text('Saved'),
                   },
                   onValueChanged: (v) => setState(() => mode = v ?? 0),
                 ),
@@ -140,11 +159,16 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                     label: 'Create a room',
                   ),
               ] else ...[
-                Text('$greeting,', style: caption),
+                Text(
+                  '$greeting,',
+                  style: caption.copyWith(color: snow, fontSize: 16),
+                ),
                 const SizedBox(height: 3),
                 Text(
                   widget.account.name.split(' ').first,
-                  style: heading.copyWith(fontSize: 40),
+                  style: heading.copyWith(fontSize: 38),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 23),
                 if (data.hasValue)
@@ -155,25 +179,7 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                         : openRoom(context, pick['id']),
                   ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _Shortcut(
-                        'Explore',
-                        CupertinoIcons.compass,
-                        () => widget.openTab(1),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _Shortcut(
-                        'Find friends',
-                        CupertinoIcons.person_add,
-                        () => widget.openTab(3),
-                      ),
-                    ),
-                  ],
-                ),
+                _QuickLinks(widget.openTab),
                 Section(
                   'Your rooms',
                   action: 'See all',
@@ -181,7 +187,12 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                 ),
                 for (final room in yours.take(6)) line(room),
                 if (data.hasValue && yours.isEmpty)
-                  const Empty('Rooms you join will appear here.'),
+                  LineItem(
+                    'Save your favorites',
+                    detail: 'Tap the bookmark on a room in Explore.',
+                    leading: const Icon(CupertinoIcons.bookmark, color: cyan),
+                    onTap: () => widget.openTab(1),
+                  ),
                 if (live.length > 1) ...[
                   const Section('Live now'),
                   for (final room in live.skip(1).take(4)) line(room),
@@ -205,25 +216,74 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
   }
 }
 
-class _Shortcut extends StatelessWidget {
-  const _Shortcut(this.label, this.icon, this.onTap);
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
+class _QuickLinks extends StatelessWidget {
+  const _QuickLinks(this.open);
+  final ValueChanged<int> open;
   @override
-  Widget build(BuildContext context) => CupertinoButton(
-    color: panel,
-    padding: const EdgeInsets.symmetric(vertical: 17, horizontal: 8),
-    borderRadius: BorderRadius.circular(20),
-    onPressed: onTap,
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(icon, color: cyan, size: 20),
-        const SizedBox(width: 8),
-        Flexible(child: Text(label, style: bodyText.copyWith(fontSize: 15))),
-      ],
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) {
+      final vertical =
+          box.maxWidth < 306 || MediaQuery.textScalerOf(context).scale(16) > 19;
+      if (nativeGlass && !vertical) {
+        return ng.LiquidGlassButtonGroup(
+          spacing: 12,
+          buttons: [
+            for (final action in const [
+              ('Explore', 'safari', 1),
+              ('Find friends', 'person.badge.plus', 3),
+            ])
+              ng.LiquidGlassButtonData(
+                label: action.$1,
+                icon: ng.NativeLiquidGlassIcon.sfSymbol(action.$2),
+                height: 54,
+                width: (box.maxWidth - 12) / 2,
+                onPressed: () => open(action.$3),
+                foregroundColor: snow,
+              ),
+          ],
+        );
+      }
+      return Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final action in const [
+            ('Explore', CupertinoIcons.compass, 1),
+            ('Find friends', CupertinoIcons.person_add, 3),
+          ])
+            SizedBox(
+              width: vertical ? box.maxWidth : (box.maxWidth - 12) / 2,
+              child: Press(
+                onTap: () => open(action.$3),
+                child: Glass(
+                  radius: 20,
+                  blur: 16,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 16,
+                    horizontal: 6,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(action.$2, color: snow, size: 19),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          action.$1,
+                          style: bodyText.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
   );
 }
 
@@ -232,74 +292,61 @@ class _Spotlight extends StatelessWidget {
   final RowData? room;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => CupertinoButton(
-    padding: EdgeInsets.zero,
-    onPressed: onTap,
-    child: ClipRSuperellipse(
-      borderRadius: BorderRadius.circular(34),
-      child: CustomPaint(
-        painter: Atmosphere(room?['id']?.hashCode ?? 19),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(22),
-          constraints: const BoxConstraints(minHeight: 235),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget build(BuildContext context) {
+    final live = room?['session_id'] != null;
+    return Glass(
+      radius: 30,
+      blur: 24,
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Icon(
-                    room == null
-                        ? CupertinoIcons.waveform
-                        : CupertinoIcons.person_2_fill,
-                    color: cyan,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    room == null
-                        ? 'BETTER TOGETHER'
-                        : room!['session_id'] == null
-                        ? 'YOUR ROOM'
-                        : 'LIVE  ·  ${room!['occupancy']} HERE',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      letterSpacing: 1.4,
-                      fontWeight: FontWeight.w700,
-                      color: snow,
-                    ),
-                  ),
-                ],
+              Icon(
+                live
+                    ? CupertinoIcons.dot_radiowaves_left_right
+                    : CupertinoIcons.headphones,
+                size: 18,
+                color: live ? auroraMint : snow,
               ),
-              const SizedBox(height: 60),
-              Text(
-                room?['title'] ?? 'Bring your people\ntogether.',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: heading.copyWith(fontSize: 28),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Text(
-                    room == null ? 'Create a room' : 'Open room',
-                    style: const TextStyle(
-                      color: cyan,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                    ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  room == null
+                      ? 'BETTER TOGETHER'
+                      : live
+                      ? 'LIVE  ·  ${room!['occupancy']} HERE'
+                      : 'ROOM SPOTLIGHT',
+                  style: const TextStyle(
+                    color: snow,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.25,
                   ),
-                  const SizedBox(width: 7),
-                  const Icon(CupertinoIcons.arrow_right, color: cyan, size: 16),
-                ],
+                ),
               ),
             ],
           ),
-        ),
+          SoundOrbit(height: 120, seed: room?['id']?.hashCode ?? 0),
+          Text(
+            room?['title'] ?? 'Bring your people together.',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: heading.copyWith(fontSize: 27, letterSpacing: -.9),
+          ),
+          const SizedBox(height: 16),
+          Pill(
+            label: room == null ? 'Create a room' : 'Open room',
+            icon: room == null
+                ? CupertinoIcons.plus
+                : CupertinoIcons.arrow_up_right,
+            onPressed: onTap,
+          ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 class RoomLine extends StatelessWidget {
@@ -403,10 +450,37 @@ class _CreateState extends ConsumerState<CreateTab> {
     padding: pageInsets(context),
     children: [
       const Text('Create a room', style: heading),
-      const SizedBox(height: 24),
-      Field(title, 'Room name', maxLength: 80),
+      const SizedBox(height: 20),
+      Glass(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  visibility == 'private'
+                      ? CupertinoIcons.lock_fill
+                      : CupertinoIcons.globe,
+                  color: snow,
+                  size: 19,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${visibility[0].toUpperCase()}${visibility.substring(1)} · $lifetime',
+                    style: bodyText.copyWith(fontSize: 15),
+                  ),
+                ),
+              ],
+            ),
+            const SoundOrbit(height: 96),
+            Field(title, 'Room name', maxLength: 80),
+          ],
+        ),
+      ),
       const Section('Lifetime'),
-      CupertinoSlidingSegmentedControl<String>(
+      GlassSegments<String>(
         groupValue: lifetime,
         children: const {
           'temporary': Text('Temporary'),
@@ -421,7 +495,22 @@ class _CreateState extends ConsumerState<CreateTab> {
             : 'Members and chat stay between sessions. Admins can start sessions too.',
         style: caption,
       ),
-      const Section('Who can join?'),
+      Row(
+        children: [
+          const Expanded(child: Section('Who can join?')),
+          Builder(
+            builder: (ctx) => Press(
+              label: 'Room visibility help',
+              onTap: () => roomHelp(ctx),
+              child: const Icon(
+                CupertinoIcons.info_circle,
+                color: snow,
+                size: 21,
+              ),
+            ),
+          ),
+        ],
+      ),
       for (final entry in const {
         'private': 'Only invited people',
         'unlisted': 'Anyone with the room ID',
@@ -439,7 +528,64 @@ class _CreateState extends ConsumerState<CreateTab> {
           onTap: () => setState(() => visibility = entry.key),
         ),
       const Section('Participant limit'),
-      Field(capacity, 'Capacity', type: TextInputType.number, maxLength: 10),
+      Row(
+        children: [
+          Expanded(
+            child: Field(
+              capacity,
+              'Capacity',
+              type: TextInputType.number,
+              maxLength: 10,
+            ),
+          ),
+          const SizedBox(width: 12),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: capacity,
+            builder: (_, text, _) {
+              final count = (int.tryParse(text.text) ?? 1).clamp(1, 2147483647);
+              void change(num value) =>
+                  capacity.text = value.round().toString();
+              if (nativeGlass)
+                return ng.LiquidGlassStepper(
+                  value: count.toDouble(),
+                  min: 1,
+                  max: 2147483647,
+                  onChanged: change,
+                  color: cyan,
+                );
+              return Glass(
+                radius: 24,
+                blur: 14,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Press(
+                      label: 'Decrease capacity',
+                      onTap: count > 1 ? () => change(count - 1) : null,
+                      child: const Icon(
+                        CupertinoIcons.minus,
+                        color: snow,
+                        size: 20,
+                      ),
+                    ),
+                    Press(
+                      label: 'Increase capacity',
+                      onTap: count < 2147483647
+                          ? () => change(count + 1)
+                          : null,
+                      child: const Icon(
+                        CupertinoIcons.plus,
+                        color: snow,
+                        size: 20,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ),
       const SizedBox(height: 12),
       const Text(
         'Includes you. Voice and playback may have additional provider limits.',

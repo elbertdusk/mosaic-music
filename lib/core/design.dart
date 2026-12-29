@@ -1,20 +1,27 @@
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:ui' show ImageFilter;
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+part 'liquid.dart';
+part 'controls.dart';
+
 const cyan = Color(0xFF00D4FF),
     ocean = Color(0xFF008CFF),
     ink = Color(0xFF050508),
     snow = Color(0xFFF5F5F7),
-    dim = Color(0xFFA1A1AA),
+    dim = Color(0xFFC1CDDF),
     mint = Color(0xFF30D158),
     coral = Color(0xFFFF453A),
-    panel = Color(0xFF16161B);
+    panel = Color(0xFF152038);
 Color bubbleColor(String? theme, bool mine) => switch (theme) {
   'aurora' => mine ? const Color(0xFF00506A) : const Color(0xFF122C38),
   'midnight' => mine ? const Color(0xFF303058) : const Color(0xFF191929),
-  _ => mine ? const Color(0xFF063A50) : panel,
+  _ => mine ? const Color(0xFF08496B) : panel,
 };
 
 const edge = Color(0x22FFFFFF);
@@ -22,7 +29,7 @@ const heading = TextStyle(
   color: snow,
   fontSize: 34,
   letterSpacing: -1.4,
-  fontWeight: FontWeight.w700,
+  fontWeight: FontWeight.w800,
   height: 1.11,
 );
 const caption = TextStyle(color: dim, fontSize: 15, height: 1.34);
@@ -33,89 +40,6 @@ const subhead = TextStyle(
   color: snow,
 );
 const bodyText = TextStyle(color: snow, fontSize: 17, height: 1.25);
-
-class Glass extends StatelessWidget {
-  const Glass({
-    super.key,
-    required this.child,
-    this.radius = 24,
-    this.blur = 20,
-    this.padding,
-  });
-  final Widget child;
-  final double radius, blur;
-  final EdgeInsetsGeometry? padding;
-  @override
-  Widget build(BuildContext context) {
-    final rounding = BorderRadius.circular(radius);
-    return ClipRSuperellipse(
-      borderRadius: rounding,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: const Color(0xAC191A20),
-            shape: RoundedSuperellipseBorder(
-              borderRadius: rounding,
-              side: const BorderSide(color: Color(0x35FFFFFF)),
-            ),
-          ),
-          child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
-        ),
-      ),
-    );
-  }
-}
-
-class Pill extends StatelessWidget {
-  const Pill({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.primary = true,
-    this.icon,
-  });
-  final String label;
-  final VoidCallback? onPressed;
-  final bool primary;
-  final IconData? icon;
-  @override
-  Widget build(BuildContext context) {
-    final fg = primary ? ink : snow;
-    return CupertinoButton(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-      color: primary ? cyan : panel,
-      borderRadius: BorderRadius.circular(48),
-      onPressed: onPressed == null
-          ? null
-          : () {
-              HapticFeedback.selectionClick();
-              onPressed!();
-            },
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, color: fg, size: 21),
-            const SizedBox(width: 9),
-          ],
-          Flexible(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: onPressed == null ? dim : fg,
-                fontWeight: FontWeight.w600,
-                fontSize: 17,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 Future<void> notice(BuildContext context, String message) =>
     showCupertinoDialog<void>(
@@ -219,24 +143,29 @@ class Field extends StatelessWidget {
   final bool autofocus;
   final Widget? prefix;
   @override
-  Widget build(BuildContext context) => CupertinoTextField(
-    controller: controller,
-    placeholder: hint,
-    style: bodyText,
-    placeholderStyle: caption,
-    keyboardType: type,
-    maxLength: maxLength,
-    autofocus: autofocus,
-    prefix: prefix,
-    clearButtonMode: OverlayVisibilityMode.editing,
-    onChanged: onChanged,
-    onSubmitted: onSubmit,
-    autocorrect: false,
-    padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 16),
-    decoration: BoxDecoration(
-      color: panel,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: edge),
+  Widget build(BuildContext context) => Semantics(
+    label: hint,
+    child: Glass(
+      radius: 23,
+      blur: 14,
+      tint: const Color(0x40121C38),
+      shadow: false,
+      child: CupertinoTextField(
+        controller: controller,
+        placeholder: hint,
+        style: bodyText,
+        placeholderStyle: caption,
+        keyboardType: type,
+        maxLength: maxLength,
+        autofocus: autofocus,
+        prefix: prefix,
+        clearButtonMode: OverlayVisibilityMode.editing,
+        onChanged: onChanged,
+        onSubmitted: onSubmit,
+        autocorrect: false,
+        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 16),
+        decoration: const BoxDecoration(color: Color(0x2A051326)),
+      ),
     ),
   );
 }
@@ -273,8 +202,21 @@ class _AvatarState extends State<Avatar> {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = ColoredBox(
-      color: const Color(0xFF13363E),
+    final fallback = DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            widget.name.hashCode.isEven
+                ? const Color(0xFF225981)
+                : const Color(0xFF584384),
+            const Color(0xFF112944),
+          ],
+        ),
+        border: Border.all(color: const Color(0x55FFFFFF)),
+      ),
       child: Center(
         child: Text(
           widget.name.isEmpty
@@ -282,7 +224,7 @@ class _AvatarState extends State<Avatar> {
               : widget.name.characters.first.toUpperCase(),
           style: TextStyle(
             fontWeight: FontWeight.w600,
-            color: cyan,
+            color: snow,
             fontSize: widget.size * .4,
           ),
         ),
@@ -324,8 +266,9 @@ class LineItem extends StatelessWidget {
   final bool destructive;
   @override
   Widget build(BuildContext context) {
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+    final content = Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
       child: Row(
         children: [
           if (leading != null) ...[leading!, const SizedBox(width: 13)],
@@ -337,7 +280,10 @@ class LineItem extends StatelessWidget {
                   title,
                   style: bodyText.copyWith(color: destructive ? coral : snow),
                 ),
-                if (detail != null) Text(detail!, style: caption),
+                if (detail != null) ...[
+                  const SizedBox(height: 3),
+                  Text(detail!, style: caption.copyWith(fontSize: 14)),
+                ],
               ],
             ),
           ),
@@ -348,13 +294,21 @@ class LineItem extends StatelessWidget {
         ],
       ),
     );
-    return onTap == null
+    final item = onTap == null
         ? content
-        : CupertinoButton(
-            padding: EdgeInsets.zero,
-            onPressed: onTap,
-            child: content,
-          );
+        : Press(onTap: onTap, haptic: false, child: content);
+    if (context.findAncestorWidgetOfExactType<Glass>() != null) return item;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Glass(
+        radius: 22,
+        blur: 0,
+        shadow: false,
+        tint: const Color(0x19FFFFFF),
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        child: item,
+      ),
+    );
   }
 }
 
@@ -369,6 +323,14 @@ class Empty extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Icon(
+            action == null
+                ? CupertinoIcons.circle_grid_hex
+                : CupertinoIcons.arrow_clockwise,
+            size: 28,
+            color: dim,
+          ),
+          const SizedBox(height: 12),
           Text(text, style: caption, textAlign: TextAlign.center),
           if (action != null)
             CupertinoButton(onPressed: action, child: Text(label)),

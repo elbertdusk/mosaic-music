@@ -9,6 +9,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/data.dart';
+import '../../core/orbit.dart';
+import '../../core/google_identity.dart';
+import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import '../../core/design.dart';
 import '../../core/platform.dart';
 
@@ -101,13 +104,100 @@ Future<SupabaseClient?> requestDevelopmentConnection(BuildContext context) =>
       builder: (_) => const _SetupDialog(),
     );
 
+Future<bool> requestGoogleConfiguration(BuildContext context) async {
+  if (!allowDebugSetup) return false;
+  return await showCupertinoDialog<bool>(
+        context: context,
+        builder: (_) => const _GoogleSetup(),
+      ) ??
+      false;
+}
+
+class _GoogleSetup extends StatefulWidget {
+  const _GoogleSetup();
+  @override
+  State<_GoogleSetup> createState() => _GoogleSetupState();
+}
+
+class _GoogleSetupState extends State<_GoogleSetup> {
+  final controller = TextEditingController();
+  bool busy = false;
+  String? issue;
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> apply() async {
+    if (busy) return;
+    final text = controller.text.trim();
+    if (!validGoogleClient(text)) {
+      setState(
+        () => issue =
+            'Use the Web client ID ending in .apps.googleusercontent.com.',
+      );
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await saveGoogleWebClient(text);
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          busy = false;
+          issue = 'Could not save this setting on the device.';
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => CupertinoAlertDialog(
+    title: const Text('Connect Google'),
+    content: Column(
+      children: [
+        const SizedBox(height: 10),
+        const Text(
+          'Use the Web client ID from Google Auth Platform for this debug build. Never enter a client secret.',
+        ),
+        const SizedBox(height: 12),
+        CupertinoTextField(
+          controller: controller,
+          placeholder: 'Web client ID',
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          enabled: !busy,
+          onSubmitted: (_) => apply(),
+        ),
+        if (issue != null) Text(issue!, style: const TextStyle(color: coral)),
+      ],
+    ),
+    actions: [
+      CupertinoDialogAction(
+        onPressed: busy ? null : () => Navigator.pop(context, false),
+        child: const Text('Cancel'),
+      ),
+      CupertinoDialogAction(
+        onPressed: busy ? null : apply,
+        isDefaultAction: true,
+        child: const Text('Continue'),
+      ),
+    ],
+  );
+}
+
 class Welcome extends StatelessWidget {
   const Welcome({
     super.key,
     required this.onSignIn,
     required this.pending,
     this.issue,
+    this.onConfigure,
   });
+  final VoidCallback? onConfigure;
   final VoidCallback onSignIn;
   final bool pending;
   final String? issue;
@@ -115,10 +205,15 @@ class Welcome extends StatelessWidget {
   Widget build(BuildContext context) => SafeArea(
     child: LayoutBuilder(
       builder: (context, b) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(28, 120, 28, 34),
+        padding: EdgeInsets.fromLTRB(
+          sideInset(context),
+          98,
+          sideInset(context),
+          24,
+        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: (b.maxHeight - 154).clamp(0.0, double.infinity),
+            minHeight: (b.maxHeight - 122).clamp(0.0, double.infinity),
           ),
           child: IntrinsicHeight(
             child: Column(
@@ -126,9 +221,11 @@ class Welcome extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Spacer(),
-                const Text(
+                SoundOrbit(height: (b.maxHeight * .31).clamp(120.0, 242.0)),
+                const SizedBox(height: 20),
+                Text(
                   'Welcome to Mosaic.',
-                  style: heading,
+                  style: heading.copyWith(fontSize: b.maxWidth < 370 ? 30 : 34),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 12),
@@ -137,29 +234,57 @@ class Welcome extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: caption,
                 ),
+                const SizedBox(height: 36),
                 const Spacer(),
-                if (issue != null) ...[
-                  Text(issue!, textAlign: TextAlign.center, style: caption),
-                  const SizedBox(height: 16),
-                ],
-                if (pending)
-                  const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Column(
-                      children: [
-                        CupertinoActivityIndicator(),
-                        SizedBox(height: 12),
-                        Text('Finishing sign-in…', style: caption),
+                Glass(
+                  radius: 32,
+                  blur: 24,
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (issue != null) ...[
+                        Text(
+                          issue!,
+                          textAlign: TextAlign.center,
+                          style: caption,
+                        ),
+                        const SizedBox(height: 16),
                       ],
-                    ),
-                  )
-                else
-                  Pill(label: 'Continue with Google', onPressed: onSignIn),
-                const SizedBox(height: 18),
-                const Text(
-                  'Better Together.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: dim),
+                      if (pending)
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Column(
+                            children: [
+                              CupertinoActivityIndicator(),
+                              SizedBox(height: 12),
+                              Text('Finishing sign-in…', style: caption),
+                            ],
+                          ),
+                        )
+                      else
+                        Pill(
+                          label: 'Continue with Google',
+                          onPressed: onSignIn,
+                        ),
+                      if (onConfigure != null && issue != null && !pending)
+                        CupertinoButton(
+                          onPressed: onConfigure,
+                          child: const Text('Google sign-in settings'),
+                        ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Better Together.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: snow,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: .2,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -464,7 +589,14 @@ class _OnboardingState extends State<Onboarding> {
     };
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(26, 110, 26, 36),
+        key: ValueKey('step-$step'),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(
+          sideInset(context),
+          102,
+          sideInset(context),
+          36,
+        ),
         children: [
           Row(
             children: [
@@ -474,101 +606,133 @@ class _OnboardingState extends State<Onboarding> {
                   onPressed: saving ? null : () => save(step - 1),
                   child: const Icon(CupertinoIcons.back),
                 ),
-              const Spacer(),
+              Expanded(child: GlassProgress((step + 1) / 6)),
+              const SizedBox(width: 16),
               Text('${step + 1} / 6', style: caption),
             ],
           ),
           const SizedBox(height: 30),
-          Text(title, style: heading),
-          const SizedBox(height: 10),
-          Text(description, style: caption),
-          const SizedBox(height: 34),
-          if (step == 0)
-            Field(
-              name,
-              'Your name',
-              maxLength: 64,
-              onChanged: (_) => setState(() {}),
-            ),
-          if (step == 1) ...[
-            Field(handle, 'username', maxLength: 24, onChanged: checkHandle),
-            const SizedBox(height: 10),
-            Text(
-              checking
-                  ? 'Checking…'
-                  : available == true
-                  ? 'Available'
-                  : available == false
-                  ? 'Already taken'
-                  : '3–24 lowercase letters, numbers or underscores.',
-              style: caption.copyWith(color: available == true ? mint : dim),
-            ),
-          ],
-          if (step == 2) ...[
-            SizedBox(
-              height: 210,
-              child: CupertinoDatePicker(
-                mode: CupertinoDatePickerMode.date,
-                initialDateTime: birthday ?? DateTime(2000),
-                minimumDate: DateTime(1900),
-                maximumDate: DateTime.now(),
-                onDateTimeChanged: (date) => setState(() => birthday = date),
-              ),
-            ),
-            if (birthday == null)
-              CupertinoButton(
-                onPressed: () => setState(() => birthday = DateTime(2000)),
-                child: const Text('Use January 1, 2000'),
-              ),
-          ],
-          if (step == 3) ...[
-            Center(child: Avatar(who, path: avatar, size: 116)),
-            const SizedBox(height: 18),
-            if (photo != null)
-              CupertinoButton(
-                onPressed: saving ? null : () => choosePhoto(true),
-                child: const Text('Use Google photo'),
-              ),
-            Pill(
-              label: 'Choose from library',
-              primary: false,
-              onPressed: saving ? null : () => choosePhoto(false),
-            ),
-          ],
-          if (step == 4) ...[
-            Field(search, 'Search artists', onChanged: findArtists),
-            if (checking) const CupertinoActivityIndicator(),
-            Wrap(
+          Glass(
+            radius: 30,
+            tint: const Color(0x35132854),
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final artist in chosen.entries)
-                  CupertinoButton(
-                    onPressed: () => setState(() => chosen.remove(artist.key)),
-                    child: Text('${artist.value} ×'),
+                Text(title, style: heading.copyWith(fontSize: 30)),
+                const SizedBox(height: 10),
+                Text(description, style: caption),
+                const SizedBox(height: 34),
+                if (step == 0)
+                  Field(
+                    name,
+                    'Your name',
+                    maxLength: 64,
+                    onChanged: (_) => setState(() {}),
                   ),
+                if (step == 1) ...[
+                  Field(
+                    handle,
+                    'username',
+                    maxLength: 24,
+                    onChanged: checkHandle,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    checking
+                        ? 'Checking…'
+                        : available == true
+                        ? 'Available'
+                        : available == false
+                        ? 'Already taken'
+                        : '3–24 lowercase letters, numbers or underscores.',
+                    style: caption.copyWith(
+                      color: available == true ? mint : dim,
+                    ),
+                  ),
+                ],
+                if (step == 2) ...[
+                  SizedBox(
+                    height: 210,
+                    child: nativeGlass
+                        ? ng.LiquidGlassDatePicker(
+                            initialDate: birthday ?? DateTime(2000),
+                            minimumDate: DateTime(1900),
+                            maximumDate: DateTime.now(),
+                            mode: ng.LiquidGlassDatePickerMode.date,
+                            style: ng.LiquidGlassDatePickerStyle.wheels,
+                            onDateChanged: (value) =>
+                                setState(() => birthday = value),
+                          )
+                        : CupertinoDatePicker(
+                            mode: CupertinoDatePickerMode.date,
+                            initialDateTime: birthday ?? DateTime(2000),
+                            minimumDate: DateTime(1900),
+                            maximumDate: DateTime.now(),
+                            onDateTimeChanged: (date) =>
+                                setState(() => birthday = date),
+                          ),
+                  ),
+                  if (birthday == null)
+                    CupertinoButton(
+                      onPressed: () =>
+                          setState(() => birthday = DateTime(2000)),
+                      child: const Text('Use January 1, 2000'),
+                    ),
+                ],
+                if (step == 3) ...[
+                  Center(child: Avatar(who, path: avatar, size: 116)),
+                  const SizedBox(height: 18),
+                  if (photo != null)
+                    CupertinoButton(
+                      onPressed: saving ? null : () => choosePhoto(true),
+                      child: const Text('Use Google photo'),
+                    ),
+                  Pill(
+                    label: 'Choose from library',
+                    primary: false,
+                    onPressed: saving ? null : () => choosePhoto(false),
+                  ),
+                ],
+                if (step == 4) ...[
+                  Field(search, 'Search artists', onChanged: findArtists),
+                  if (checking) const CupertinoActivityIndicator(),
+                  Wrap(
+                    children: [
+                      for (final artist in chosen.entries)
+                        CupertinoButton(
+                          onPressed: () =>
+                              setState(() => chosen.remove(artist.key)),
+                          child: Text('${artist.value} ×'),
+                        ),
+                    ],
+                  ),
+                  for (final item in artists)
+                    LineItem(
+                      item['name'],
+                      detail: '@${item['handle']}',
+                      trailing: Icon(
+                        chosen.containsKey(item['id'])
+                            ? CupertinoIcons.checkmark_circle_fill
+                            : CupertinoIcons.add_circled,
+                        color: cyan,
+                      ),
+                      onTap: () => setState(() {
+                        if (chosen.containsKey(item['id'])) {
+                          chosen.remove(item['id']);
+                        } else if (chosen.length < 50) {
+                          chosen[item['id']] = item['name'];
+                        }
+                      }),
+                    ),
+                ],
+                if (step == 5)
+                  Center(child: Avatar(who, path: avatar, size: 104)),
+                if (feedback != null) Text(feedback!, style: caption),
               ],
             ),
-            for (final item in artists)
-              LineItem(
-                item['name'],
-                detail: '@${item['handle']}',
-                trailing: Icon(
-                  chosen.containsKey(item['id'])
-                      ? CupertinoIcons.checkmark_circle_fill
-                      : CupertinoIcons.add_circled,
-                  color: cyan,
-                ),
-                onTap: () => setState(() {
-                  if (chosen.containsKey(item['id'])) {
-                    chosen.remove(item['id']);
-                  } else if (chosen.length < 50) {
-                    chosen[item['id']] = item['name'];
-                  }
-                }),
-              ),
-          ],
-          if (step == 5) Center(child: Avatar(who, path: avatar, size: 104)),
-          if (feedback != null) Text(feedback!, style: caption),
-          const SizedBox(height: 38),
+          ),
+          const SizedBox(height: 24),
           Pill(
             label: saving
                 ? 'Please wait…'
@@ -583,7 +747,10 @@ class _OnboardingState extends State<Onboarding> {
           ),
           if (step == 0)
             CupertinoButton(
-              onPressed: () => db.auth.signOut(scope: SignOutScope.local),
+              onPressed: () async {
+                await db.auth.signOut(scope: SignOutScope.local);
+                await clearGoogleSelection();
+              },
               child: const Text('Switch accounts', style: caption),
             ),
         ],

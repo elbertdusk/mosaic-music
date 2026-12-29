@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
+// The plugin reads this inherited theme to configure native tab brightness.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as material show Theme, ThemeData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show DefaultMaterialLocalizations;
@@ -11,6 +15,7 @@ import 'core/brand.dart';
 import 'core/data.dart';
 import 'core/design.dart';
 import 'core/platform.dart';
+import 'core/google_identity.dart';
 import 'core/session.dart';
 import 'features/account/onboarding.dart';
 import 'features/discovery/directory.dart';
@@ -21,6 +26,7 @@ import 'features/rooms/room_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(restoreAppearance());
   final resumeGoogle = await restoreGoogleLaunch();
   SupabaseClient? client;
   try {
@@ -50,6 +56,7 @@ class _MosaicAppState extends State<MosaicApp> {
   late SupabaseClient? connection = widget.client;
   late final returning = connection?.auth.currentSession != null;
   late final router = GoRouter(
+    observers: [if (nativeGlass) ng.LiquidGlassNavigatorObserver()],
     initialLocation: '/',
     overridePlatformDefaultLocation: true,
     redirect: (_, state) =>
@@ -129,45 +136,22 @@ class _GateState extends ConsumerState<_Gate> {
   bool waiting = false, failed = false;
   int generation = 0;
   String? uid;
-  Timer? timeout;
-  late final AppLifecycleListener lifecycle;
+
   bool pending = false, starting = false;
   String? loginIssue;
 
   @override
   void initState() {
     super.initState();
-    lifecycle = AppLifecycleListener(
-      onPause: () => timeout?.cancel(),
-      onResume: waitForCallback,
-    );
     if (widget.client != null) bind(widget.client!);
     if (widget.resumeGoogle) {
-      if (uid == null) {
-        pending = true;
-        waitForCallback();
-      } else {
-        unawaited(finishGoogleLaunch());
-      }
+      unawaited(finishGoogleLaunch());
+      if (uid == null)
+        loginIssue = 'Account selection was interrupted. Try again.';
     }
   }
 
-  void waitForCallback() {
-    timeout?.cancel();
-    if (!pending || uid != null) return;
-    timeout = Timer(const Duration(seconds: 10), () {
-      if (!mounted || !pending || uid != null) return;
-      endAttempt(
-        allowDebugSetup
-            ? 'Sign-in did not return to Mosaic. If you saw localhost, add $mosaicCallback to Supabase Redirect URLs, then try again.'
-            : 'Sign-in did not finish. Please try again.',
-      );
-    });
-  }
-
   void endAttempt(String? issue) {
-    timeout?.cancel();
-    unawaited(finishGoogleLaunch());
     setState(() {
       pending = false;
       loginIssue = issue;
@@ -195,18 +179,19 @@ class _GateState extends ConsumerState<_Gate> {
           return;
         }
       }
+      if (allowDebugSetup &&
+          !validGoogleClient(await configuredGoogleWebClient())) {
+        if (!mounted || !await requestGoogleConfiguration(context)) return;
+      }
+      if (!mounted || uid != null) return;
       setState(() {
         loginIssue = null;
         pending = true;
       });
-      if (!await signInWithGoogle()) throw StateError('Unavailable');
-      if (mounted &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        waitForCallback();
-      }
-    } catch (_) {
+      await signInWithGoogle();
+    } catch (error) {
       if (mounted && uid == null) {
-        endAttempt('Could not open Google. Try again.');
+        endAttempt(googleIssue(error));
       }
     } finally {
       starting = false;
@@ -223,8 +208,7 @@ class _GateState extends ConsumerState<_Gate> {
       (state) {
         if (!mounted || state.session?.user.id == uid) return;
         uid = state.session?.user.id;
-        timeout?.cancel();
-        unawaited(finishGoogleLaunch());
+
         setState(() {
           pending = false;
           loginIssue = null;
@@ -296,12 +280,11 @@ class _GateState extends ConsumerState<_Gate> {
       await disablePushNotifications();
     } catch (_) {}
     await db.auth.signOut(scope: SignOutScope.local);
+    await clearGoogleSelection();
   }
 
   @override
   void dispose() {
-    lifecycle.dispose();
-    timeout?.cancel();
     sub?.cancel();
     super.dispose();
   }
@@ -310,11 +293,21 @@ class _GateState extends ConsumerState<_Gate> {
   Widget build(BuildContext context) {
     final a = account;
     final child = waiting
-        ? const Center(child: CupertinoActivityIndicator())
+        ? const Center(child: GlassSpinner())
         : failed
         ? Center(child: Empty('We couldn’t load your account.', action: reload))
         : uid == null
-        ? Welcome(onSignIn: beginGoogle, pending: pending, issue: loginIssue)
+        ? Welcome(
+            onSignIn: beginGoogle,
+            pending: pending,
+            issue: loginIssue,
+            onConfigure: allowDebugSetup && sub != null
+                ? () async {
+                    await requestGoogleConfiguration(context);
+                    if (mounted) setState(() => loginIssue = null);
+                  }
+                : null,
+          )
         : a == null
         ? Onboarding(key: ValueKey(uid), onFinish: reload)
         : HomeShell(
@@ -477,8 +470,8 @@ class _HomeState extends ConsumerState<HomeShell> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    ink,
-                    ink.withValues(alpha: blur),
+                    ink.withValues(alpha: .35 + blur * .5),
+                    ink.withValues(alpha: blur * .62),
                     ink.withValues(alpha: 0),
                   ],
                 ),
@@ -487,7 +480,7 @@ class _HomeState extends ConsumerState<HomeShell> {
           ),
         ),
         Positioned(
-          left: 11,
+          left: 11 + padding.left,
           top: padding.top + 8,
           child: Opacity(
             opacity: blur,
@@ -498,16 +491,16 @@ class _HomeState extends ConsumerState<HomeShell> {
           ),
         ),
         Positioned(
-          right: 16,
+          right: 16 + padding.right,
           top: padding.top + 8,
           child: Stack(
             children: [
               Positioned.fill(
                 child: Opacity(
-                  opacity: blur,
+                  opacity: .25 + blur * .75,
                   child: Glass(
                     radius: 30,
-                    blur: blur * 24,
+                    blur: 10 + blur * 16,
                     child: const SizedBox.expand(),
                   ),
                 ),
@@ -548,7 +541,10 @@ class _HomeState extends ConsumerState<HomeShell> {
                   CupertinoButton(
                     onPressed: () => select(4),
                     padding: const EdgeInsets.fromLTRB(6, 7, 10, 7),
-                    child: Avatar(a.name, path: a.avatar, size: 34),
+                    child: Semantics(
+                      label: 'Open profile',
+                      child: Avatar(a.name, path: a.avatar, size: 34),
+                    ),
                   ),
                 ],
               ),
@@ -558,8 +554,8 @@ class _HomeState extends ConsumerState<HomeShell> {
         if (!keyboard) ...[
           Positioned(
             bottom: bottom + 78,
-            left: 20,
-            right: 20,
+            left: sideInset(context) + padding.left,
+            right: sideInset(context) + padding.right,
             child: ValueListenableBuilder<ActiveRoom?>(
               valueListenable: activeRoom,
               builder: (ctx, r, _) => r == null
@@ -590,8 +586,8 @@ class _HomeState extends ConsumerState<HomeShell> {
             ),
           ),
           Positioned(
-            left: 18,
-            right: 18,
+            left: 20 + padding.left,
+            right: 20 + padding.right,
             bottom: bottom,
             child: CenteredNav(index: index, onSelect: select),
           ),
@@ -626,72 +622,124 @@ class CenteredNav extends StatelessWidget {
             offset: Offset(0, 75 * (1 - v)),
             child: child,
           ),
-          child: Glass(
-            radius: 38,
-            blur: 25,
-            padding: const EdgeInsets.all(6),
-            child: LayoutBuilder(
-              builder: (_, b) {
-                final w = b.maxWidth / 5;
-                return SizedBox(
-                  height: 54,
-                  child: Stack(
-                    children: [
-                      AnimatedPositioned(
-                        duration: Duration(milliseconds: reduced ? 0 : 420),
-                        curve: Curves.easeOutBack,
-                        left: w * index,
-                        top: 1,
-                        width: w,
-                        height: 52,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(30),
-                            color: const Color(0x22FFFFFF),
-                          ),
+          child: nativeGlass
+              ? material.Theme(
+                  data: material.ThemeData.dark(),
+                  child: ng.LiquidGlassTabBar(
+                    items: const [
+                      ng.LiquidGlassTabItem(
+                        label: 'Home',
+                        icon: ng.NativeLiquidGlassIcon.sfSymbol('house.fill'),
+                      ),
+                      ng.LiquidGlassTabItem(
+                        label: 'Explore',
+                        icon: ng.NativeLiquidGlassIcon.sfSymbol('safari'),
+                      ),
+                      ng.LiquidGlassTabItem(
+                        label: 'Create',
+                        icon: ng.NativeLiquidGlassIcon.sfSymbol(
+                          'plus.circle.fill',
                         ),
                       ),
-                      Row(
-                        children: [
-                          for (final (i, e) in entries.indexed)
-                            Expanded(
-                              child: Semantics(
-                                label: e.$2,
-                                selected: index == i,
-                                button: true,
-                                child: CupertinoButton(
-                                  padding: EdgeInsets.zero,
-                                  onPressed: () => onSelect(i),
-                                  child: i == 2
-                                      ? Container(
-                                          width: 43,
-                                          height: 43,
-                                          decoration: const BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: cyan,
-                                          ),
-                                          child: Icon(
-                                            e.$1,
-                                            size: 25,
-                                            color: ink,
-                                          ),
-                                        )
-                                      : Icon(
-                                          e.$1,
-                                          color: index == i ? cyan : snow,
-                                          size: 24,
-                                        ),
+                      ng.LiquidGlassTabItem(
+                        label: 'Messages',
+                        icon: ng.NativeLiquidGlassIcon.sfSymbol(
+                          'bubble.left.and.bubble.right.fill',
+                        ),
+                      ),
+                      ng.LiquidGlassTabItem(
+                        label: 'Profile',
+                        icon: ng.NativeLiquidGlassIcon.sfSymbol('person.fill'),
+                      ),
+                    ],
+                    showLabels: false,
+                    selectedItemColor: cyan,
+                    currentIndex: index,
+                    onTabSelected: onSelect,
+                  ),
+                )
+              : Glass(
+                  radius: 34,
+                  blur: 30,
+                  padding: const EdgeInsets.all(6),
+                  child: SizedBox(
+                    height: 56,
+                    child: LayoutBuilder(
+                      builder: (_, box) {
+                        final width = box.maxWidth / entries.length;
+                        return Stack(
+                          children: [
+                            ng.SpringBuilder(
+                              value: index.toDouble(),
+                              spring: ng.LiquidGlassSpring.snappy(
+                                duration: const Duration(milliseconds: 380),
+                              ),
+                              builder: (_, value, child) => Positioned(
+                                left: (value * width).clamp(
+                                  -3.0,
+                                  box.maxWidth - width + 3,
+                                ),
+                                top: 0,
+                                bottom: 0,
+                                width: width,
+                                child: child!,
+                              ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(28),
+                                  color: const Color(0x33FFFFFF),
+                                  border: Border.all(
+                                    color: const Color(0x55FFFFFF),
+                                  ),
                                 ),
                               ),
                             ),
-                        ],
-                      ),
-                    ],
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final (i, e) in entries.indexed)
+                                  Expanded(
+                                    child: Semantics(
+                                      selected: index == i,
+                                      child: Press(
+                                        haptic: false,
+                                        label: e.$2,
+                                        onTap: () => onSelect(i),
+                                        child: Center(
+                                          child: i == 2
+                                              ? Container(
+                                                  height: 44,
+                                                  width: 44,
+                                                  decoration:
+                                                      const BoxDecoration(
+                                                        shape: BoxShape.circle,
+                                                        color: cyan,
+                                                      ),
+                                                  child: Icon(
+                                                    e.$1,
+                                                    size: 25,
+                                                    color: ink,
+                                                  ),
+                                                )
+                                              : Icon(
+                                                  e.$1,
+                                                  size: 24,
+                                                  color: index == i
+                                                      ? snow
+                                                      : dim,
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                );
-              },
-            ),
-          ),
+                ),
         ),
       ),
     );

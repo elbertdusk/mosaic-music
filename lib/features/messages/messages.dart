@@ -34,28 +34,11 @@ Future<String?> menu(
   BuildContext context,
   Map<String, String> choices, {
   String? title,
-}) => showCupertinoModalPopup<String>(
-  context: context,
-  builder: (ctx) => CupertinoActionSheet(
-    title: title == null ? null : Text(title),
-    actions: [
-      for (final e in choices.entries)
-        CupertinoActionSheetAction(
-          isDestructiveAction: [
-            'delete',
-            'remove',
-            'block',
-            'reject',
-          ].contains(e.key),
-          onPressed: () => Navigator.pop(ctx, e.key),
-          child: Text(e.value),
-        ),
-    ],
-    cancelButton: CupertinoActionSheetAction(
-      onPressed: () => Navigator.pop(ctx),
-      child: const Text('Cancel'),
-    ),
-  ),
+}) => glassActions(
+  context,
+  choices,
+  title: title,
+  danger: const {'delete', 'remove', 'block', 'reject'},
 );
 
 class MessagesTab extends ConsumerStatefulWidget {
@@ -169,10 +152,22 @@ class _MessagesState extends ConsumerState<MessagesTab> {
       padding: pageInsets(context),
       children: [
         const Text('Messages', style: heading),
+        const SizedBox(height: 6),
+        Text(
+          requests.isEmpty
+              ? 'Your friends and conversations'
+              : '${requests.length} pending requests',
+          style: caption,
+        ),
         const SizedBox(height: 20),
         Field(
           search,
+
           'Find friends by username',
+          prefix: const Padding(
+            padding: EdgeInsets.only(left: 16),
+            child: Icon(CupertinoIcons.search, color: dim, size: 21),
+          ),
           onChanged: (value) => setState(
             () => query = value.trim().toLowerCase().replaceFirst('@', ''),
           ),
@@ -199,7 +194,7 @@ class _MessagesState extends ConsumerState<MessagesTab> {
               if (mounted && op != null) await choose(req['sender_id'], op);
             },
           ),
-        const Section('Friends & conversations'),
+        const Section('Conversations'),
         if (busy || people.isLoading) const CupertinoActivityIndicator(),
         if (people.hasError)
           Empty(
@@ -207,7 +202,14 @@ class _MessagesState extends ConsumerState<MessagesTab> {
             action: () => ref.invalidate(contactsProvider),
           ),
         if (people.hasValue && list.isEmpty && query.isEmpty)
-          const Empty('Enter a friend’s exact username to start connecting.'),
+          const Glass(
+            padding: EdgeInsets.all(20),
+            child: FeatureHeading(
+              CupertinoIcons.person_add,
+              'Find a friend',
+              'Enter their exact username to start a conversation.',
+            ),
+          ),
         for (final p in list)
           LineItem(
             p['display_name'] ?? '@${p['username']}',
@@ -589,33 +591,58 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
           ),
         )
         .toList();
-    return CupertinoPageScaffold(
+    return GlassPage(
       child: SafeArea(
         child: Column(
           children: [
-            Row(
-              children: [
-                CupertinoButton(
-                  onPressed: () => context.pop(),
-                  child: const Icon(CupertinoIcons.back),
-                ),
-                Expanded(
-                  child: Text(
-                    person?['display_name'] ??
-                        person?['username'] ??
-                        'Messages',
-                    style: subhead,
-                    overflow: TextOverflow.ellipsis,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+              child: Row(
+                children: [
+                  Glass(
+                    radius: 24,
+                    child: Press(
+                      label: 'Back',
+                      onTap: () => context.pop(),
+                      child: const Icon(CupertinoIcons.back, color: snow),
+                    ),
                   ),
-                ),
-                CupertinoButton(
-                  onPressed: () => setState(() {
-                    searching = !searching;
-                    filter.clear();
-                  }),
-                  child: const Icon(CupertinoIcons.search),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  if (person != null) ...[
+                    Avatar(
+                      person['display_name'] ?? person['username'] ?? '',
+                      path: person['avatar_path'],
+                      size: 38,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Text(
+                      person?['display_name'] ??
+                          person?['username'] ??
+                          'Messages',
+                      style: subhead,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Glass(
+                    radius: 24,
+                    child: Press(
+                      label: searching ? 'Close search' : 'Search messages',
+                      onTap: () => setState(() {
+                        searching = !searching;
+                        filter.clear();
+                      }),
+                      child: Icon(
+                        searching
+                            ? CupertinoIcons.xmark
+                            : CupertinoIcons.search,
+                        color: snow,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (!searching && pinned.isNotEmpty)
               CupertinoButton(
@@ -765,7 +792,8 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
                     onPressed: sending ? null : send,
                     child: const Icon(
                       CupertinoIcons.arrow_up_circle_fill,
-                      size: 32,
+                      semanticLabel: 'Send message',
+                      size: 36,
                     ),
                   ),
                 ],
@@ -783,7 +811,7 @@ class AlertsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(alertsProvider);
-    return CupertinoPageScaffold(
+    return GlassPage(
       child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(18),
@@ -795,7 +823,7 @@ class AlertsScreen extends ConsumerWidget {
                   onPressed: () => context.pop(),
                   child: const Icon(CupertinoIcons.back),
                 ),
-                const Expanded(child: Text('Notifications', style: subhead)),
+                const Expanded(child: Text('Activity', style: subhead)),
                 CupertinoButton(
                   onPressed: () => attempt(context, () async {
                     await db
@@ -811,6 +839,9 @@ class AlertsScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            const Text('Notifications', style: heading),
+            const SizedBox(height: 20),
             if (data.isLoading) const CupertinoActivityIndicator(),
             if (data.hasError)
               Empty(

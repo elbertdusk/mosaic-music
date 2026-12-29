@@ -10,6 +10,8 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 import 'package:uuid/uuid.dart';
 
 import '../../core/data.dart';
+import '../../core/orbit.dart';
+import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import '../../core/design.dart';
 import '../../core/platform.dart';
 
@@ -38,12 +40,7 @@ class ProfileTab extends StatelessWidget {
       onTap: () => show(page),
     );
     return ListView(
-      padding: EdgeInsets.fromLTRB(
-        22,
-        MediaQuery.paddingOf(context).top + 84,
-        22,
-        170,
-      ),
+      padding: screenInsets(context),
       children: [
         const Text('Profile', style: heading),
         const SizedBox(height: 24),
@@ -51,13 +48,19 @@ class ProfileTab extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
           child: Column(
             children: [
-              Avatar(account.name, path: account.avatar, size: 90),
+              Glass(
+                radius: 56,
+                blur: 0,
+                padding: const EdgeInsets.all(5),
+                child: Avatar(account.name, path: account.avatar, size: 90),
+              ),
               const SizedBox(height: 15),
               Text(account.name, style: subhead, textAlign: TextAlign.center),
               const SizedBox(height: 4),
               Text('@${account.handle}', style: caption),
               const SizedBox(height: 18),
               Pill(
+                primary: false,
                 label: 'Edit profile',
                 icon: CupertinoIcons.pencil,
                 onPressed: () => show(_Editor(account, onRefresh)),
@@ -67,6 +70,11 @@ class ProfileTab extends StatelessWidget {
         ),
         const Section('Preferences'),
         _Group([
+          link(
+            CupertinoIcons.paintbrush_fill,
+            'Appearance',
+            const AppearancePage(),
+          ),
           link(
             CupertinoIcons.lock_fill,
             'Privacy',
@@ -138,13 +146,9 @@ class _Screen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
-    child: CupertinoPageScaffold(
-      backgroundColor: ink,
-      navigationBar: CupertinoNavigationBar(
-        middle: Text(title),
-        backgroundColor: ink,
-        trailing: busy ? const CupertinoActivityIndicator() : null,
-      ),
+    child: GlassPage(
+      title: title,
+      busy: busy,
       child: SafeArea(
         child: AbsorbPointer(
           absorbing: busy,
@@ -162,12 +166,12 @@ class _Group extends StatelessWidget {
   const _Group(this.children);
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => Glass(
+    radius: 24,
+    blur: 12,
+    tint: const Color(0x231B365A),
+    shadow: false,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-    decoration: BoxDecoration(
-      color: panel,
-      borderRadius: BorderRadius.circular(22),
-    ),
     child: Column(
       children: [
         for (int i = 0; i < children.length; i++) ...[
@@ -184,24 +188,88 @@ Future<String?> _choose(
   String title,
   Map<String, String> choices, {
   String? current,
-}) => showCupertinoModalPopup<String>(
-  context: context,
-  builder: (sheet) => CupertinoActionSheet(
-    title: Text(title),
-    actions: [
-      for (final option in choices.entries)
-        CupertinoActionSheetAction(
-          isDefaultAction: option.key == current,
-          onPressed: () => Navigator.pop(sheet, option.key),
-          child: Text(option.value),
-        ),
-    ],
-    cancelButton: CupertinoActionSheetAction(
-      onPressed: () => Navigator.pop(sheet),
-      child: const Text('Cancel'),
+}) => glassActions(context, choices, title: title, current: current);
+
+class AppearancePage extends StatelessWidget {
+  const AppearancePage({super.key});
+  static const palette = [
+    ('Ocean', auroraBlue),
+    ('Aurora', cyan),
+    ('Mint', auroraMint),
+    ('Rose', auroraRose),
+    ('Iris', Color(0xFF9A85FF)),
+    ('Sunset', Color(0xFFFFAC6B)),
+  ];
+  @override
+  Widget build(BuildContext context) => _Screen('Appearance', [
+    const Glass(child: SoundOrbit()),
+    const Section('Background light'),
+    const Text(
+      'Choose the color behind the glass. This setting stays on this device.',
+      style: caption,
     ),
-  ),
-);
+    const SizedBox(height: 18),
+    ValueListenableBuilder<Color>(
+      valueListenable: atmosphereColor,
+      builder: (_, current, _) => Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final option in palette)
+            Semantics(
+              selected: current == option.$2,
+              child: Press(
+                label: option.$1,
+                onTap: () => saveAppearance(context, color: option.$2),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: option.$2,
+                    border: Border.all(
+                      color: current == option.$2 ? snow : edge,
+                      width: 2,
+                    ),
+                  ),
+                  child: current == option.$2
+                      ? const Icon(CupertinoIcons.checkmark_alt, color: ink)
+                      : const SizedBox.square(dimension: 48),
+                ),
+              ),
+            ),
+          if (nativeGlass)
+            ng.LiquidGlassColorPicker(
+              selectedColor: current,
+              supportsAlpha: false,
+              title: 'Background light',
+              onColorChanged: (c) => saveAppearance(context, color: c),
+              size: 48,
+            ),
+        ],
+      ),
+    ),
+    const SizedBox(height: 22),
+    ValueListenableBuilder<bool>(
+      valueListenable: stillGlass,
+      builder: (_, still, _) => LineItem(
+        'Still background',
+        detail: MediaQuery.disableAnimationsOf(context)
+            ? 'Reduce Motion is enabled by your system.'
+            : 'Pause the moving lights.',
+        trailing: GlassToggle(
+          value: still || MediaQuery.disableAnimationsOf(context),
+          onChanged: MediaQuery.disableAnimationsOf(context)
+              ? null
+              : (v) => saveAppearance(context, still: v),
+        ),
+      ),
+    ),
+    Pill(
+      label: 'Restore default look',
+      primary: false,
+      onPressed: () => saveAppearance(context, color: auroraBlue, still: false),
+    ),
+  ]);
+}
 
 class _Editor extends StatefulWidget {
   const _Editor(this.account, this.onRefresh);
