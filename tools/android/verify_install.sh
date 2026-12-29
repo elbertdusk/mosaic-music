@@ -22,11 +22,15 @@ echo no | avdmanager create avd --name "$name" --package "$image" --device pixel
 export ANDROID_SERIAL=emulator-5554
 adb start-server
 emulator -avd "$name" -port 5554 -no-snapshot -no-window -no-audio -no-boot-anim \
-  -gpu swiftshader_indirect -memory 2048 -cores 2 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+  -gpu swiftshader -memory 2048 -cores 2 >"$RUNNER_TEMP/emulator.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 for _ in {1..120}; do
-  kill -0 "$pid" || { echo "Emulator startup failed"; exit 1; }
+  kill -0 "$pid" 2>/dev/null || {
+    echo "Emulator startup failed"
+    grep -iE 'error|fail|panic|fatal|missing' "$RUNNER_TEMP/emulator.log" | grep -ivE 'key|secret|auth|token' | tail -12 || true
+    exit 1
+  }
   if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
   sleep 2
 done
@@ -39,6 +43,20 @@ adb install --no-streaming "$apk"
 adb shell pm path "$package" | grep '^package:'
 adb shell am start -W -n "$package/.MainActivity"
 sleep 12
-adb shell pidof "$package"
-adb shell dumpsys activity activities | grep -F 'mResumedActivity' | grep -F "$package"
+foreground_record() {
+  adb shell dumpsys activity activities | grep -E '(mResumedActivity|topResumedActivity)' |
+    grep -F "$package" | sed -n 's/.*ActivityRecord{\([^ ]*\).*/\1/p' | sort -u
+}
+app_pid=$(adb shell pidof "$package")
+record=$(foreground_record)
+test -n "$record"
 adb exec-out screencap -p > "$RUNNER_TEMP/mosaic-android11.png"
+# No credentials or real OAuth response. Simulate cancellation while backgrounded.
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE \
+  -d 'app.elbertdusk.mosaic://auth/callback?error=access_denied' -p "$package"
+sleep 2
+test "$app_pid" = "$(adb shell pidof "$package")"
+test "$record" = "$(foreground_record)"
+echo 'OAuth return reused the foreground activity and process.'

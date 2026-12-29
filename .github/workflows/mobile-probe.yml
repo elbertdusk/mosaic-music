@@ -59,6 +59,12 @@ jobs:
           path: pubspec.lock
           if-no-files-found: ignore
           retention-days: 1
+      - name: Preserve the rendered particle layer for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mosaic-particles
+          path: build/mosaic-particles.png
+          retention-days: 1
       - name: Publish the unconfigured debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
