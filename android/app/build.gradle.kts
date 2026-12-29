@@ -10,7 +10,8 @@ if (file("src/debug/google-services.json").isFile) {
 
 android {
     namespace = "app.elbertdusk.mosaic"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android requires API 37. Keep runtime targets independent.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
