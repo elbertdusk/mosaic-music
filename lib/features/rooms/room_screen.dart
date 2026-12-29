@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design.dart';
 import '../../core/session.dart';
+import '../../core/orbit.dart';
+import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import '../media/room_media.dart';
 import 'room_chat.dart';
 import 'room_controller.dart';
@@ -102,8 +104,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
   Widget build(BuildContext context) {
     final room = ref.watch(roomProvider(widget.roomId));
     final visible = ModalRoute.of(context)?.isCurrent ?? true;
-    return CupertinoPageScaffold(
-      backgroundColor: ink,
+    return GlassPage(
       child: SafeArea(
         child: ListenableBuilder(
           listenable: room,
@@ -170,7 +171,34 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
                           ],
                         ),
                       ),
-                      if (live)
+                      if (live && nativeGlass)
+                        SizedBox(
+                          width: 110,
+                          child: ng.LiquidGlassToolbar(
+                            height: 48,
+                            items: [
+                              const ng.LiquidGlassToolbarItem(
+                                id: 'settings',
+                                icon: ng.NativeLiquidGlassIcon.sfSymbol(
+                                  'slider.horizontal.3',
+                                ),
+                              ),
+                              ng.LiquidGlassToolbarItem(
+                                id: 'leave',
+                                enabled: !leaving,
+                                tintColor: coral,
+                                icon: const ng.NativeLiquidGlassIcon.sfSymbol(
+                                  'power',
+                                ),
+                              ),
+                            ],
+                            onItemTapped: (id) {
+                              if (id == 'settings') _settings(room);
+                              if (id == 'leave' && !leaving) _leave(room);
+                            },
+                          ),
+                        )
+                      else if (live)
                         Glass(
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -202,9 +230,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
                   ),
                 ),
                 if (!room.initialized)
-                  const Expanded(
-                    child: Center(child: CupertinoActivityIndicator()),
-                  )
+                  const Expanded(child: Center(child: GlassSpinner()))
                 else if (room.lobby == null)
                   Expanded(
                     child: Empty(
@@ -317,10 +343,9 @@ class _Lobby extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Spacer(),
-                const Glass(
-                  radius: 52,
-                  padding: EdgeInsets.all(26),
-                  child: Icon(CupertinoIcons.waveform, color: cyan, size: 42),
+                Glass(
+                  radius: 32,
+                  child: SoundOrbit(height: 166, seed: room.id.hashCode),
                 ),
                 const SizedBox(height: 25),
                 Text(
@@ -393,25 +418,27 @@ class _RoomTabs extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
     child: Glass(
-      radius: 26,
-      padding: const EdgeInsets.all(4),
+      radius: 32,
+      blur: 24,
+      padding: const EdgeInsets.all(5),
       child: Row(
         children: [
           for (final (i, item) in items.indexed)
             Expanded(
               child: Semantics(
                 selected: index == i,
+                label: item.$1,
                 child: CupertinoButton(
                   padding: EdgeInsets.zero,
                   onPressed: () => onSelect(i),
                   child: AnimatedContainer(
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
-                        : const Duration(milliseconds: 210),
+                        : const Duration(milliseconds: 260),
                     curve: Curves.easeOutCubic,
                     decoration: BoxDecoration(
                       color: index == i
-                          ? cyan.withValues(alpha: .15)
+                          ? const Color(0x33FFFFFF)
                           : const Color(0x00000000),
                       borderRadius: BorderRadius.circular(21),
                     ),

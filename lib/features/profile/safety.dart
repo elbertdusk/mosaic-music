@@ -279,7 +279,7 @@ class _SafetyState extends ConsumerState<_Safety> {
       final data = snapshot.data;
       if (data == null) {
         return _Screen(widget.view.title, const [
-          Center(child: CupertinoActivityIndicator()),
+          Center(child: GlassSpinner()),
         ]);
       }
       return _Screen(widget.view.title, switch (widget.view) {

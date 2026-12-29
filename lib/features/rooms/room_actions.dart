@@ -6,23 +6,11 @@ Future<String?> choose(
   String title,
   List<String> actions, {
   Set<String> destructive = const {},
-}) => showCupertinoModalPopup<String>(
-  context: context,
-  builder: (ctx) => CupertinoActionSheet(
-    title: Text(title),
-    actions: [
-      for (final action in actions)
-        CupertinoActionSheetAction(
-          isDestructiveAction: destructive.contains(action),
-          onPressed: () => Navigator.pop(ctx, action),
-          child: Text(action),
-        ),
-    ],
-    cancelButton: CupertinoActionSheetAction(
-      onPressed: () => Navigator.pop(ctx),
-      child: const Text('Cancel'),
-    ),
-  ),
+}) => glassActions(
+  context,
+  {for (final action in actions) action: action},
+  title: title,
+  danger: destructive,
 );
 
 Future<String?> roomPrompt(

@@ -118,7 +118,7 @@ class _PreferenceState extends ConsumerState<_Preferences> {
   Widget toggle(String label, String key, {String? detail}) => LineItem(
     label,
     detail: detail,
-    trailing: CupertinoSwitch(
+    trailing: GlassToggle(
       value: prefs[key] == true,
       activeTrackColor: cyan,
       onChanged: (v) => save({key: v}),
@@ -280,7 +280,7 @@ class _PreferenceState extends ConsumerState<_Preferences> {
         LineItem(
           'Push notifications',
           detail: pushAvailable ? 'This device' : 'Unavailable in this build.',
-          trailing: CupertinoSwitch(
+          trailing: GlassToggle(
             value: push,
             activeTrackColor: cyan,
             onChanged: pushAvailable ? togglePush : null,
@@ -293,7 +293,7 @@ class _PreferenceState extends ConsumerState<_Preferences> {
         ),
         LineItem(
           'Quiet hours',
-          trailing: CupertinoSwitch(
+          trailing: GlassToggle(
             value: quiet,
             activeTrackColor: cyan,
             onChanged: (value) => save({
@@ -313,7 +313,7 @@ class _PreferenceState extends ConsumerState<_Preferences> {
         for (final category in categories.entries)
           LineItem(
             category.value,
-            trailing: CupertinoSwitch(
+            trailing: GlassToggle(
               value: !muted.contains(category.key),
               activeTrackColor: cyan,
               onChanged: (v) {
@@ -354,9 +354,7 @@ class _PreferenceState extends ConsumerState<_Preferences> {
       ]);
     }
     if (prefs.isEmpty) {
-      return _Screen(widget.panel.title, const [
-        Center(child: CupertinoActivityIndicator()),
-      ]);
+      return _Screen(widget.panel.title, const [Center(child: GlassSpinner())]);
     }
     return _Screen(widget.panel.title, switch (widget.panel) {
       _Panel.privacy => privacy(),

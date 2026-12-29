@@ -95,7 +95,7 @@ class _BackdropState extends State<AnimatedBackdrop>
     reduced =
         MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.highContrastOf(context) ||
-        !TickerMode.of(context);
+        !TickerMode.valuesOf(context).enabled;
     sync();
   }
 

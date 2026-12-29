@@ -1,6 +1,6 @@
 part of 'profile.dart';
 
-final _reviewAccess = FutureProvider.autoDispose<bool>(
+final reviewAccessProvider = FutureProvider.autoDispose<bool>(
   (ref) async => await db.rpc('can_review') == true,
 );
 
@@ -51,7 +51,7 @@ class _ReviewQueueState extends ConsumerState<_ReviewQueue> {
       if (mounted && ticket == generation) setState(() => cases = loaded);
     } catch (_) {
       if (mounted && ticket == generation) {
-        ref.invalidate(_reviewAccess);
+        ref.invalidate(reviewAccessProvider);
         setState(() => failed = true);
       }
     } finally {

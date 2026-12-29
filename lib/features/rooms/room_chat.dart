@@ -330,10 +330,7 @@ class _RoomChatState extends ConsumerState<RoomChat> {
                             horizontal: 14,
                             vertical: 10,
                           ),
-                          decoration: BoxDecoration(
-                            color: bubbleColor(theme, mine),
-                            borderRadius: BorderRadius.circular(19),
-                          ),
+                          decoration: messageSurface(theme, mine),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
@@ -448,7 +445,7 @@ class _RoomChatState extends ConsumerState<RoomChat> {
                     padding: EdgeInsets.zero,
                     onPressed: sending ? null : send,
                     child: sending
-                        ? const CupertinoActivityIndicator()
+                        ? const GlassSpinner()
                         : const Icon(
                             CupertinoIcons.arrow_up_circle_fill,
                             color: cyan,

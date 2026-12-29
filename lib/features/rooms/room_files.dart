@@ -123,6 +123,13 @@ class _RoomFilesState extends State<RoomFiles> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
       children: [
+        FeatureHeading(
+          CupertinoIcons.folder,
+          'Files',
+          files.isEmpty
+              ? 'Share documents and media with your room.'
+              : '${files.length} shared in this room',
+        ),
         if (room.can('upload_file')) ...[
           Pill(
             label: busy ? 'Uploading…' : 'Share a file',
@@ -131,7 +138,7 @@ class _RoomFilesState extends State<RoomFiles> {
           ),
           const SizedBox(height: 12),
           Text(
-            'JPEG, PNG, WebP, static PDF, text, MP4, M4A or WAV. Up to $limit bytes. Images up to 4 MP.',
+            'JPEG, PNG, WebP, static PDF, text, MP4, M4A or WAV. Up to ${(limit / 1000000).toStringAsFixed(1)} MB. Images up to 4 MP.',
             style: caption,
           ),
         ],
@@ -143,7 +150,7 @@ class _RoomFilesState extends State<RoomFiles> {
               style: caption,
             ),
           ),
-        const Section('Shared files'),
+        const SizedBox(height: 20),
         if (files.isEmpty) const Empty('No files shared yet.'),
         for (final file in files)
           LineItem(
@@ -298,21 +305,18 @@ class _ViewerState extends State<_Viewer> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: room,
-    builder: (context, _) => CupertinoPageScaffold(
-      backgroundColor: ink,
-      navigationBar: CupertinoNavigationBar(
-        middle: Text(_label(file)),
-        trailing: !allowed
-            ? null
-            : CupertinoButton(
-                padding: EdgeInsets.zero,
-                onPressed: save,
-                child: const Icon(
-                  CupertinoIcons.arrow_down_doc,
-                  semanticLabel: 'Save a copy',
-                ),
+    builder: (context, _) => GlassPage(
+      title: _label(file),
+      trailing: !allowed
+          ? null
+          : CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: save,
+              child: const Icon(
+                CupertinoIcons.arrow_down_doc,
+                semanticLabel: 'Save a copy',
               ),
-      ),
+            ),
       child: SafeArea(
         child: !allowed
             ? const Empty('This file is no longer available.')
@@ -325,7 +329,7 @@ class _ViewerState extends State<_Viewer> {
                     );
                   }
                   if (!snapshot.hasData) {
-                    return const Center(child: CupertinoActivityIndicator());
+                    return const Center(child: GlassSpinner());
                   }
                   final bytes = snapshot.data!;
                   switch (file['media_type']) {
@@ -336,14 +340,12 @@ class _ViewerState extends State<_Viewer> {
                           sourceName: file['id'],
                         ),
                         loadingBuilder: (_) =>
-                            const Center(child: CupertinoActivityIndicator()),
+                            const Center(child: GlassSpinner()),
                         errorBuilder: (_, _, _) =>
                             const Empty('Unsupported or invalid PDF.'),
                         builder: (ctx, doc) {
                           if (doc == null) {
-                            return const Center(
-                              child: CupertinoActivityIndicator(),
-                            );
+                            return const Center(child: GlassSpinner());
                           }
                           final count = doc.pages.length;
                           if (count == 0) {
@@ -650,7 +652,7 @@ class _LocalClipState extends State<_LocalClip> {
         return const Empty('This device cannot play the file.');
       }
       if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(child: CupertinoActivityIndicator());
+        return const Center(child: GlassSpinner());
       }
       final player = video;
       if (player != null) {
@@ -707,7 +709,7 @@ class _LocalClipState extends State<_LocalClip> {
         ),
         SizedBox(
           width: double.infinity,
-          child: CupertinoSlider(
+          child: GlassSlider(
             value: ms == 0 ? 0 : (position.inMilliseconds / ms).clamp(0.0, 1.0),
             onChanged: ms == 0
                 ? null

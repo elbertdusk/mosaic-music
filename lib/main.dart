@@ -342,9 +342,6 @@ class HomeShell extends ConsumerStatefulWidget {
 }
 
 class _HomeState extends ConsumerState<HomeShell> {
-  int index = 0;
-  final seen = {0};
-  final offsets = List<double>.filled(5, 0);
   late final InboxUpdates inbox;
   late final StreamSubscription<void> push;
   late final AppLifecycleListener listener;
@@ -396,8 +393,34 @@ class _HomeState extends ConsumerState<HomeShell> {
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) => HomeLayout(
+    account: widget.account,
+    onLogout: widget.onLogout,
+    onRefresh: widget.onRefresh,
+  );
+}
+
+class HomeLayout extends ConsumerStatefulWidget {
+  const HomeLayout({
+    super.key,
+    required this.account,
+    required this.onLogout,
+    required this.onRefresh,
+  });
+  final Account account;
+  final Future<void> Function() onLogout, onRefresh;
+  @override
+  ConsumerState<HomeLayout> createState() => _HomeLayoutState();
+}
+
+class _HomeLayoutState extends ConsumerState<HomeLayout> {
+  int index = 0;
+  final seen = {0};
+  final offsets = List<double>.filled(5, 0);
   void select(int i) {
     if (i == index) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     HapticFeedback.selectionClick();
     setState(() {
       seen.add(i);
@@ -429,32 +452,35 @@ class _HomeState extends ConsumerState<HomeShell> {
               if (!seen.contains(i))
                 const SizedBox.shrink()
               else
-                NotificationListener<ScrollNotification>(
-                  onNotification: (n) {
-                    if (n.depth == 0 &&
-                        n.metrics.axis == Axis.vertical &&
-                        index == i) {
-                      final next = n.metrics.pixels.clamp(0.0, 90.0);
-                      if ((offsets[i] - next).abs() > 1) {
-                        setState(() => offsets[i] = next);
+                TickerMode(
+                  enabled: index == i,
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (n) {
+                      if (n.depth == 0 &&
+                          n.metrics.axis == Axis.vertical &&
+                          index == i) {
+                        final next = n.metrics.pixels.clamp(0.0, 90.0);
+                        if ((offsets[i] - next).abs() > 1) {
+                          setState(() => offsets[i] = next);
+                        }
                       }
-                    }
-                    return false;
-                  },
-                  child: switch (i) {
-                    0 || 1 => DirectoryTab(
-                      account: a,
-                      explore: i == 1,
-                      openTab: select,
-                    ),
-                    2 => CreateTab(onCreated: () => select(0)),
-                    3 => const MessagesTab(),
-                    _ => ProfileTab(
-                      account: a,
-                      onLogout: widget.onLogout,
-                      onRefresh: widget.onRefresh,
-                    ),
-                  },
+                      return false;
+                    },
+                    child: switch (i) {
+                      0 || 1 => DirectoryTab(
+                        account: a,
+                        explore: i == 1,
+                        openTab: select,
+                      ),
+                      2 => CreateTab(onCreated: () => select(0)),
+                      3 => const MessagesTab(),
+                      _ => ProfileTab(
+                        account: a,
+                        onLogout: widget.onLogout,
+                        onRefresh: widget.onRefresh,
+                      ),
+                    },
+                  ),
                 ),
           ],
         ),

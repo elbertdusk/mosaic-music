@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/data.dart';
 import '../../core/design.dart';
@@ -195,7 +196,7 @@ class _MessagesState extends ConsumerState<MessagesTab> {
             },
           ),
         const Section('Conversations'),
-        if (busy || people.isLoading) const CupertinoActivityIndicator(),
+        if (busy || people.isLoading) const GlassSpinner(),
         if (people.hasError)
           Empty(
             'Couldn’t fetch conversations.',
@@ -676,7 +677,7 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
               Empty('Couldn’t refresh the conversation.', action: load),
             Expanded(
               child: loading
-                  ? const Center(child: CupertinoActivityIndicator())
+                  ? const Center(child: GlassSpinner())
                   : ListView.builder(
                       controller: scroll,
                       reverse: true,
@@ -722,10 +723,7 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
                               constraints: BoxConstraints(
                                 maxWidth: MediaQuery.sizeOf(ctx).width * .76,
                               ),
-                              decoration: BoxDecoration(
-                                color: bubbleColor(theme, mine),
-                                borderRadius: BorderRadius.circular(19),
-                              ),
+                              decoration: messageSurface(theme, mine),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -811,38 +809,39 @@ class AlertsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(alertsProvider);
+    Future<void> markAll() => attempt(context, () async {
+      await db
+          .from('notifications')
+          .update({'read_at': DateTime.now().toUtc().toIso8601String()})
+          .eq('user_id', me)
+          .isFilter('read_at', null);
+      if (context.mounted) ref.invalidate(alertsProvider);
+    });
     return GlassPage(
+      title: 'Notifications',
+      trailing: nativeGlass
+          ? ng.LiquidGlassMenu.icon(
+              icon: const ng.NativeLiquidGlassIcon.sfSymbol('ellipsis'),
+              menuTitle: 'Notifications',
+              items: const [
+                ng.LiquidGlassMenuItem(id: 'read', title: 'Mark all as read'),
+                ng.LiquidGlassMenuItem(id: 'refresh', title: 'Refresh'),
+              ],
+              onItemSelected: (choice) {
+                if (choice == 'read') markAll();
+                if (choice == 'refresh') ref.invalidate(alertsProvider);
+              },
+            )
+          : CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: markAll,
+              child: const Text('Read all'),
+            ),
       child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(18),
           children: [
-            Row(
-              children: [
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: () => context.pop(),
-                  child: const Icon(CupertinoIcons.back),
-                ),
-                const Expanded(child: Text('Activity', style: subhead)),
-                CupertinoButton(
-                  onPressed: () => attempt(context, () async {
-                    await db
-                        .from('notifications')
-                        .update({
-                          'read_at': DateTime.now().toUtc().toIso8601String(),
-                        })
-                        .eq('user_id', me)
-                        .isFilter('read_at', null);
-                    if (context.mounted) ref.invalidate(alertsProvider);
-                  }),
-                  child: const Text('Read all'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text('Notifications', style: heading),
-            const SizedBox(height: 20),
-            if (data.isLoading) const CupertinoActivityIndicator(),
+            if (data.isLoading) const GlassSpinner(),
             if (data.hasError)
               Empty(
                 'Couldn’t refresh.',

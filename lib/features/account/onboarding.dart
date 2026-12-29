@@ -89,9 +89,7 @@ class _SetupState extends State<_SetupDialog> {
         CupertinoDialogAction(
           onPressed: busy ? null : connect,
           isDefaultAction: true,
-          child: busy
-              ? const CupertinoActivityIndicator()
-              : const Text('Connect'),
+          child: busy ? const GlassSpinner() : const Text('Connect'),
         ),
       ],
     ),
@@ -256,7 +254,7 @@ class Welcome extends StatelessWidget {
                           padding: EdgeInsets.all(12),
                           child: Column(
                             children: [
-                              CupertinoActivityIndicator(),
+                              GlassSpinner(),
                               SizedBox(height: 12),
                               Text('Finishing sign-in…', style: caption),
                             ],
@@ -563,7 +561,7 @@ class _OnboardingState extends State<Onboarding> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Center(child: CupertinoActivityIndicator());
+    if (loading) return const Center(child: GlassSpinner());
     final who = name.text.trim().split(' ').first;
     final title = [
       "Let's get to know you.",
@@ -696,7 +694,7 @@ class _OnboardingState extends State<Onboarding> {
                 ],
                 if (step == 4) ...[
                   Field(search, 'Search artists', onChanged: findArtists),
-                  if (checking) const CupertinoActivityIndicator(),
+                  if (checking) const GlassSpinner(),
                   Wrap(
                     children: [
                       for (final artist in chosen.entries)

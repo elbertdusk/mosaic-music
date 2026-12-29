@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:ui' show ImageFilter;
@@ -23,6 +23,24 @@ Color bubbleColor(String? theme, bool mine) => switch (theme) {
   'midnight' => mine ? const Color(0xFF303058) : const Color(0xFF191929),
   _ => mine ? const Color(0xFF08496B) : panel,
 };
+
+BoxDecoration messageSurface(String? theme, bool mine) {
+  final tone = bubbleColor(theme, mine);
+  return BoxDecoration(
+    borderRadius: BorderRadius.only(
+      topLeft: const Radius.circular(21),
+      topRight: const Radius.circular(21),
+      bottomLeft: Radius.circular(mine ? 21 : 7),
+      bottomRight: Radius.circular(mine ? 7 : 21),
+    ),
+    border: Border.all(color: edge, width: .7),
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color.lerp(tone, mine ? cyan : snow, .075)!, tone],
+    ),
+  );
+}
 
 const edge = Color(0x22FFFFFF);
 const heading = TextStyle(

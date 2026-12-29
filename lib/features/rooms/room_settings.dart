@@ -89,11 +89,8 @@ class RoomSettings extends StatelessWidget {
 
       await Navigator.of(context).push(
         CupertinoPageRoute<void>(
-          builder: (_) => CupertinoPageScaffold(
-            backgroundColor: ink,
-            navigationBar: const CupertinoNavigationBar(
-              middle: Text('Moderation history'),
-            ),
+          builder: (_) => GlassPage(
+            title: 'Moderation history',
             child: SafeArea(
               child: ListView(
                 padding: const EdgeInsets.all(22),
@@ -164,9 +161,8 @@ class RoomSettings extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => CupertinoPageScaffold(
-    backgroundColor: ink,
-    navigationBar: const CupertinoNavigationBar(middle: Text('Room settings')),
+  Widget build(BuildContext context) => GlassPage(
+    title: 'Room settings',
     child: SafeArea(
       child: ListenableBuilder(
         listenable: room,
@@ -181,7 +177,7 @@ class RoomSettings extends StatelessWidget {
           Widget toggle(String id, String title, {String? detail}) => LineItem(
             title,
             detail: detail,
-            trailing: CupertinoSwitch(
+            trailing: GlassToggle(
               value: cfg[id] == true,
               activeTrackColor: cyan,
               onChanged: (value) =>
@@ -576,6 +572,11 @@ class RoomPeople extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
     children: [
+      FeatureHeading(
+        CupertinoIcons.person_2,
+        'People',
+        '${room.people.where((p) => p['active'] == true).length} here now',
+      ),
       if (room.can('invite'))
         Pill(
           label: 'Invite friends',
@@ -683,11 +684,8 @@ class _PermissionState extends State<_Permissions> {
   }
 
   @override
-  Widget build(BuildContext context) => CupertinoPageScaffold(
-    backgroundColor: ink,
-    navigationBar: CupertinoNavigationBar(
-      middle: Text(widget.role ?? room.name(widget.user!)),
-    ),
+  Widget build(BuildContext context) => GlassPage(
+    title: widget.role ?? room.name(widget.user!),
     child: SafeArea(
       child: FutureBuilder<Map<String, bool>>(
         future: future,
@@ -699,7 +697,7 @@ class _PermissionState extends State<_Permissions> {
             );
           }
           if (!snap.hasData) {
-            return const Center(child: CupertinoActivityIndicator());
+            return const Center(child: GlassSpinner());
           }
           return ListView(
             padding: const EdgeInsets.all(22),

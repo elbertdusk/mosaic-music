@@ -298,7 +298,7 @@ class _VoicePanelState extends ConsumerState<RoomVoicePanel> {
           onPressed: () => ref.invalidate(_voiceInfo(widget.roomId)),
         ),
       ),
-      loading: () => const Center(child: CupertinoActivityIndicator()),
+      loading: () => const Center(child: GlassSpinner()),
       data: (data) => ListenableBuilder(
         listenable: voice,
         builder: (context, _) {
@@ -312,17 +312,17 @@ class _VoicePanelState extends ConsumerState<RoomVoicePanel> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
             children: [
-              Text(stage ? 'On stage' : 'Open voice', style: heading),
-              const SizedBox(height: 6),
-              Text(
+              FeatureHeading(
+                here && talk
+                    ? CupertinoIcons.waveform
+                    : CupertinoIcons.headphones,
+                stage ? 'On stage' : 'Open voice',
                 here
                     ? 'Connected · ${voice.room!.remoteParticipants.length + 1} in voice'
                     : 'Join muted. You control when your mic turns on.',
-                style: caption,
               ),
-              const SizedBox(height: 22),
               if (voice.busy)
-                const CupertinoActivityIndicator()
+                const GlassSpinner()
               else if (!here)
                 Pill(
                   label: 'Join voice',
@@ -493,7 +493,7 @@ class _VoicePanelState extends ConsumerState<RoomVoicePanel> {
               children: [
                 const Icon(CupertinoIcons.speaker_2, size: 16, color: dim),
                 Expanded(
-                  child: CupertinoSlider(
+                  child: GlassSlider(
                     value: voice.volumes[id] ?? 1,
                     onChanged: (v) => performVolume(id, v),
                   ),

@@ -201,7 +201,7 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
               if (data.isLoading)
                 const Padding(
                   padding: EdgeInsets.all(28),
-                  child: CupertinoActivityIndicator(),
+                  child: GlassSpinner(),
                 ),
               if (data.hasError)
                 Empty(
@@ -314,15 +314,15 @@ class _Spotlight extends StatelessWidget {
               Expanded(
                 child: Text(
                   room == null
-                      ? 'BETTER TOGETHER'
+                      ? 'Your first room'
                       : live
-                      ? 'LIVE  ·  ${room!['occupancy']} HERE'
-                      : 'ROOM SPOTLIGHT',
+                      ? 'Live now  ·  ${room!['occupancy']} here'
+                      : 'Room spotlight',
                   style: const TextStyle(
                     color: snow,
-                    fontSize: 12,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 1.25,
+                    letterSpacing: .2,
                   ),
                 ),
               ),

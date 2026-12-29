@@ -110,7 +110,7 @@ class ProfileTab extends StatelessWidget {
           ),
           Consumer(
             builder: (_, ref, _) =>
-                ref.watch(_reviewAccess).asData?.value == true
+                ref.watch(reviewAccessProvider).asData?.value == true
                 ? link(
                     CupertinoIcons.shield_fill,
                     'Safety review',

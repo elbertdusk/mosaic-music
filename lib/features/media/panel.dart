@@ -307,17 +307,58 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                 key: PageStorageKey('media:$source'),
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
                 children: [
-                  CupertinoSlidingSegmentedControl<String>(
-                    groupValue: source,
-                    onValueChanged: choose,
-                    children: const {
-                      'audius': Text('Audius'),
-                      'youtube': Text('YouTube'),
-                    },
-                  ),
+                  if (nativeGlass && canAdd)
+                    ng.LiquidGlassSearchScaffold(
+                      height: 76,
+                      selectedIndex: youtube ? 1 : 0,
+                      selectedItemColor: cyan,
+                      tabs: const [
+                        ng.LiquidGlassTabItem(
+                          label: 'Audius',
+                          icon: ng.NativeLiquidGlassIcon.sfSymbol('music.note'),
+                        ),
+                        ng.LiquidGlassTabItem(
+                          label: 'YouTube',
+                          icon: ng.NativeLiquidGlassIcon.sfSymbol(
+                            'play.rectangle',
+                          ),
+                        ),
+                      ],
+                      tabBuilders: [
+                        for (final name in ['Audius', 'YouTube'])
+                          (_) => Text(name),
+                      ],
+                      onTabChanged: (i) {
+                        if (i == 0 || i == 1)
+                          choose(i == 0 ? 'audius' : 'youtube');
+                      },
+                      searchHint: 'Search media',
+                      onSearchChanged: (v) {
+                        if (mounted && search.text != v) {
+                          setState(() {
+                            search.text = v;
+                            results = null;
+                          });
+                        }
+                      },
+                      onSearchSubmitted: (v) {
+                        if (mounted && !busy) {
+                          search.text = v;
+                          unawaited(find());
+                        }
+                      },
+                    )
+                  else
+                    GlassSegments<String>(
+                      groupValue: source,
+                      onValueChanged: choose,
+                      children: const {
+                        'audius': Text('Audius'),
+                        'youtube': Text('YouTube'),
+                      },
+                    ),
                   const SizedBox(height: 14),
-                  if (busy || queue.isLoading)
-                    const CupertinoActivityIndicator(),
+                  if (busy || queue.isLoading) const GlassSpinner(),
                   if (status != null)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -338,31 +379,33 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                   if (playing != null)
                     _nowPlaying(playing, cfg ?? {}, fits, showVideo),
                   if (canAdd) ...[
-                    const Section('Find something together'),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Field(
-                            search,
-                            youtube ? 'Search YouTube' : 'Search Audius',
-                            maxLength: 100,
-                            onSubmit: (_) => find(),
-                            onChanged: (value) {
-                              if (results != null) {
-                                setState(() => results = null);
-                              }
-                            },
+                    if (!nativeGlass) ...[
+                      const Section('Search'),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Field(
+                              search,
+                              youtube ? 'Search YouTube' : 'Search Audius',
+                              maxLength: 100,
+                              onSubmit: (_) => find(),
+                              onChanged: (value) {
+                                if (results != null) {
+                                  setState(() => results = null);
+                                }
+                              },
+                            ),
                           ),
-                        ),
-                        CupertinoButton(
-                          onPressed: busy ? null : find,
-                          child: const Icon(
-                            CupertinoIcons.search,
-                            semanticLabel: 'Search',
+                          CupertinoButton(
+                            onPressed: busy ? null : find,
+                            child: const Icon(
+                              CupertinoIcons.search,
+                              semanticLabel: 'Search',
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Text(
                       youtube
@@ -541,7 +584,18 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(running ? 'Now playing' : 'Paused', style: caption),
+          if (!youtube) SoundOrbit(height: 110, seed: row['id'].hashCode),
+          Row(
+            children: [
+              Icon(
+                running ? CupertinoIcons.waveform : CupertinoIcons.pause_fill,
+                color: cyan,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Text(running ? 'Now playing' : 'Paused', style: caption),
+            ],
+          ),
           const SizedBox(height: 6),
           Text(label(row), style: subhead),
           const SizedBox(height: 10),
@@ -657,7 +711,7 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
               Text(
                 '${(offset / 60000).floor()}:${((offset / 1000).floor() % 60).toString().padLeft(2, '0')}',
               ),
-              CupertinoSlider(
+              GlassSlider(
                 value: offset,
                 max: end,
                 onChanged: (v) => update(() => offset = v),
@@ -709,14 +763,14 @@ class _PlaybackOptionsState extends State<_PlaybackOptions> {
     final rules = widget.rules;
     Widget toggle(String field, String title) => LineItem(
       title,
-      trailing: CupertinoSwitch(
+      trailing: GlassToggle(
         activeTrackColor: cyan,
         value: rules[field] == true,
         onChanged: (v) => widget.update({field: v}),
       ),
     );
     Widget segments(String field, Map<String, String> labels) =>
-        CupertinoSlidingSegmentedControl<String>(
+        GlassSegments<String>(
           groupValue: rules[field] as String,
           children: labels.map((id, label) => MapEntry(id, Text(label))),
           onValueChanged: (v) {
