@@ -61,7 +61,7 @@ isolated probe in `tools/mobile_probe/lib` is no longer the build target.
 
 ## Connect Google authentication
 
-Mosaic 0.2.0 opens the system Google account picker from the sign-in button.
+Mosaic 0.2.x opens the system Google account picker from the sign-in button.
 On Android the official Google driver uses Credential Manager. On iOS the
 Google SDK may request Apple system authentication or consent. Mosaic has
 no browser OAuth launch, localhost redirect or Supabase URL session handler.
@@ -133,6 +133,49 @@ explains why Credential Manager can report cancellation after selection.
 When the driver throws this status, Mosaic has no Google token to exchange
 with Supabase. A provider rejection during token verification is a different
 stage. Keep nonce verification enabled and keep user data out of reports.
+
+### Android 0.2.1 recovery
+
+Open **Google sign-in settings** from Welcome on a development APK. The app
+asks Android for its current signing certificate and shows the installed
+package, SHA-1 and Play services status. Use **Copy SHA-1** to compare the
+certificate with the Android OAuth client. Check the package and fingerprint
+together. The file digest verifies a download and cannot be used to register
+an Android OAuth client. An enabled Play services package alone does not
+prove the device is current or certified.
+
+1. Verify the installed identity in the same Google Cloud project as the
+   Web client. If the package and SHA-1 are already registered, preserve that
+   registration. A recently changed configuration may take time to propagate.
+2. Optionally download a fresh Android configuration from the existing
+   [Firebase app](https://console.firebase.google.com/project/subtle-sublime-519102-r7/settings/general).
+   Choose **Check google-services.json**. The Android system picker reads a
+   local file of at most 1 MiB. Mosaic keeps no file copy, does not upload it
+   and does not register it for push. Only OAuth metadata is used in this view.
+   A Web ID can be offered only for the expected project and package with
+   exactly one eligible Web client. An explicit tap is required to populate
+   the field and saving requires confirmation. Verify the Web client against
+   Supabase first. Configuration exports may omit Cloud registrations.
+3. Tap **Continue**, then **Continue with Google**. On a failed attempt,
+   **Use a saved Google account** requests the Android driver's alternative
+   Credential Manager path. It can return a previously approved account
+   without displaying a list, or show the Google bottom sheet. Use the main
+   button to choose a different account explicitly. No automatic retry runs
+   after closing the picker. Both paths require a fresh challenge and the
+   same Supabase ID-token verification.
+4. On failure, share just the diagnostic code, approximate local time and
+   whether the certificate matched. Do not send IDs, provider messages or
+   Firebase files.
+
+| Code | Stage | Check |
+| --- | --- | --- |
+| G01 | Google closed the picker | Cancellation and some configuration errors look the same. Compare the Android and Web registrations. |
+| G02 | Google client configuration | Verify project, package, installed SHA-1 and Web ID. |
+| G03 | Google provider | Verify Google Play services availability and updates. |
+| G04 | No eligible credential | Check for a Google account on the device. Use the explicit picker. |
+| S01 | Supabase rejected the audience | Check the Web client against the accepted Google client IDs. |
+| S02 | Supabase nonce verification | Start one fresh attempt. Keep nonce verification enabled. |
+| S03 | Supabase verification | Check provider settings and sanitized Auth status. |
 
 ### Configure local builds for one-tap selection
 

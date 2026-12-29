@@ -32,8 +32,8 @@ Feature depth and production risk are assessed separately.
 | 10 | Worker scheduling and dispatch guards | Pass | Simulated extension tests verify inactive defaults, eligibility filtering, event shapes and duplicate protection. |
 | 11 | Configuration and repository checks | Pass | Five authentication and iOS client setup checks, six Firebase configuration tests, actionlint and redacted Gitleaks scans passed. |
 | 12 | Native toolchain and dependency lock | Pass | Flutter 3.50.4, Dart 3.14.4 and the committed dependency lock resolved on hosted runners. Android uses Java 21. |
-| 13 | Flutter static analysis and automated tests | Pass | On Android, 23 tests passed, including the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
-| 14 | Android debug target | Pass | 0.2.0+3 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
+| 13 | Flutter static analysis and automated tests | Pass | On Android, 28 tests passed, including Android configuration checks, the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
+| 14 | Android debug target | Pass | 0.2.1+4 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
 | 15 | iOS compile target | Pass | Xcode 26.6 produced the unsigned iPhoneOS app and CI verified its bundle ID. |
 | 16 | Google authentication on phones | Open | Match the APK package and SHA-1 to the Android OAuth client. Confirm Web ID, iOS client, test user and Supabase audiences. Verify system selection, session exchange, recovery, logout and resume on both platforms. |
 | 17 | Hosted app with two identities | Open | Exercise actual Realtime delivery, social privacy, storage isolation and multi-activity rooms with two test users. |
@@ -47,6 +47,34 @@ Feature depth and production risk are assessed separately.
 | 25 | Distribution | Open | Release signing, provisioning, production isolation, App Store login compliance, platform disclosures and store review have not been completed. |
 
 ## Verification evidence
+
+- [iOS 0.2.1](https://github.com/elbertdusk/mosaic-music/actions/runs/52537980075)
+  at `f499dd0` passed 28 tests on macOS and compiled the unsigned application.
+  The installed certificate checker and alternate saved-account action are
+  available in the Android debug APK. The certificate checker is debug only.
+- [Android 0.2.1](https://github.com/elbertdusk/mosaic-music/actions/runs/52537980081)
+  at `f499dd0` compiled with 28 passing Flutter tests. Five formatting hints
+  and three Firebase messaging deprecations remain informational. The
+  [Android recovery guide](mobile.md#android-021-recovery) describes
+  certificate inspection, Firebase file checks and a second account-selection
+  path. These diagnostics cannot establish the registration state in Google
+  Cloud. The Google account test remains open.
+- [Android 11 verification](https://github.com/elbertdusk/mosaic-music/actions/runs/52540739265)
+  used the same CI artifact after validating its SHA-256. In the first two
+  runs, launch and foreground restoration worked, then the headless emulator
+  crashed or the screen inspection timed out. The retry at `cc36037` used
+  software rendering and a smaller framebuffer. It installed, resumed,
+  opened Google settings and matched the displayed package and SHA-1 to
+  the installed APK. This tests the diagnostic screen with an ephemeral CI
+  signer. It does not confirm any Google Cloud client registration.
+- The 0.2.1 debug download uses the **same signing certificate** as the
+  0.2.0 chat download. The CI digest is
+  `f7f13856d7619030230b281de38bb7987b4a703b5f1ed971d9a555addc975447`.
+  After local signing, all 714 payload entries and their compression matched
+  and signatures passed on API 24, 28, 30, 35 and 36. The 154,044,910-byte
+  download has SHA-256
+  `d9550cb39c5a6cfc35c8f88204c700fb8c6a589d1e470cd68abf8fb4bb2856ba`.
+  Verify APKs supplied by intermediaries separately.
 
 - [Latest backend workflow](https://github.com/elbertdusk/mosaic-music/actions/runs/52516879065) at `7652076`.
   The local harness ran all 13 rollback SQL suites, three lock races,
