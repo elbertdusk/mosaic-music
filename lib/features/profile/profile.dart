@@ -15,6 +15,7 @@ import '../../core/platform.dart';
 
 part 'preferences.dart';
 part 'safety.dart';
+part 'reviews.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({
@@ -98,6 +99,16 @@ class ProfileTab extends StatelessWidget {
             CupertinoIcons.shield_fill,
             'Reports and appeals',
             const _Safety(_View.moderation),
+          ),
+          Consumer(
+            builder: (_, ref, _) =>
+                ref.watch(_reviewAccess).asData?.value == true
+                ? link(
+                    CupertinoIcons.shield_fill,
+                    'Safety review',
+                    const _ReviewQueue(),
+                  )
+                : const SizedBox.shrink(),
           ),
         ]),
         const SizedBox(height: 18),
