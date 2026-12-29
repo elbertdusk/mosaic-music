@@ -9,6 +9,8 @@ music, push delivery and cleanup depends on separate service gates.
 
 - [Readiness report and verification evidence](docs/readiness.md)
 - [Android, iOS, signing and Firebase setup](docs/mobile.md)
+- [Liquid Glass layout and motion](docs/design.md)
+- [Device acceptance checklist](docs/acceptance.md)
 - [Feature contracts and remaining scope](supabase/MODULES.md)
 - [Room admission, reconnect and shared queues](docs/rooms.md)
 - [Edge APIs, worker setup and provider limits](docs/services.md)
@@ -25,18 +27,22 @@ flutter test
 flutter run
 ```
 
-The debug welcome screen runs without client configuration. Select
-**Continue with Google** and supply only the development project's Supabase
-publishable key on the device. The debug setup verifies the fixed development
-host and Google-only sign-in settings before using secure storage. An
-alternative for developers is `flutter run --dart-define-from-file=config/dev.json`.
-Keep local files private. Neither method accepts server keys.
+The debug welcome screen runs without client configuration. Follow the
+[native Google setup](docs/mobile.md#connect-google-authentication) first.
+On Android, match the installed signing fingerprint and package to a Google
+client. Select **Continue with Google** and enter the development Supabase
+publishable key and Google Web client ID once on the device. The app stores
+both in secure storage. For preconfigured builds use the private Dart defines
+in the mobile guide. iOS additionally requires the reversed Google scheme.
+Keep provider secrets on the server.
 
 Complete onboarding, then use Home, Explore, Create Room, Messages and
 Profile. A second test account is needed for multiplayer verification.
 The Android debug APK is available under **Artifacts** on a successful
 [Mosaic Android run](https://github.com/elbertdusk/mosaic-music/actions/workflows/mobile-probe.yml).
-Use the full `mosaic-android-debug` artifact. CI artifacts expire after one day.
+The `mosaic-android-debug` artifact expires after one day. CI uses a temporary
+signing certificate. Verify it before registering a test client or updating
+an installed app.
 
 ## Repository layout
 
@@ -61,7 +67,7 @@ synthetic data and perform no external calls.
 ```sh
 PGBIN=/path/to/postgresql-17.12/bin tools/database/test.sh
 (cd supabase/functions && deno task check)
-python3 -B -m unittest discover -s tools -p 'test_check_auth.py'
+python3 -B -m unittest discover -s tools -p 'test_*.py'
 python3 -B -m unittest discover -s tools/mobile_probe -p 'test_*.py'
 ```
 
@@ -71,7 +77,7 @@ database, replay applied files or edit migration history.
 
 ## Deployment boundaries
 
-Use the Google OAuth callback registered for `app.elbertdusk.mosaic`. Keep
+Use native Google account selection and Supabase ID token verification. Keep
 provider keys, worker credentials and signing material out of Git. Revoke
 the exposed LiveKit pair and confirm its replacement before enabling voice.
 Review Audius rights per recording and use only a visible official YouTube

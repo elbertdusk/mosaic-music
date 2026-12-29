@@ -1,7 +1,7 @@
 # Mobile development and verification
 
 The Flutter application starts at [lib/main.dart](../lib/main.dart). Its
-Android application ID, iOS bundle identifier and OAuth URL scheme are
+Android application ID and iOS bundle identifier are both
 `app.elbertdusk.mosaic`. A debug build without provider configuration can
 render the welcome flow. Signing in requires the existing Supabase project.
 Keep the development signing key, Firebase files and local configuration
@@ -61,82 +61,97 @@ isolated probe in `tools/mobile_probe/lib` is no longer the build target.
 
 ## Connect Google authentication
 
-1. In the existing Google Cloud project `subtle-sublime-519102-r7`, verify the
-   OAuth web client, consent screen and development test users. Its authorized
-   redirect URI is `https://axtmeyundmvaunyfxkjt.supabase.co/auth/v1/callback`.
-   Keep the OAuth secret in the Supabase provider configuration.
-2. In Supabase Auth, verify the [Google provider](https://supabase.com/docs/guides/auth/social-login/auth-google)
-   and add exactly `app.elbertdusk.mosaic://auth/callback` to the
-   [redirect allowlist](https://supabase.com/docs/guides/auth/redirect-urls).
-   The app opens the system browser, accepts one PKCE result on that path
-   and stores the verifier and session in platform secure storage.
-3. For an unconfigured debug APK, tap **Continue with Google**. Copy the
-   publishable key from the existing Supabase project's API Keys page into
-   the masked setup field on the device. The app validates the fixed
-   development origin without redirects, requires Google as the only enabled
-   external provider, then stores the key in secure storage. No key is
-   embedded in the CI build. If the key is rotated, clear the debug app's
-   secure configuration or use a fresh local build with Dart defines.
-   For build-time configuration, create the ignored file `config/dev.json` with string properties
-   `SUPABASE_URL` set to `https://axtmeyundmvaunyfxkjt.supabase.co` and
-   `SUPABASE_PUBLISHABLE_KEY` set to the project's publishable key.
-   Dart defines are recoverable from the binary. Never supply a service
-   role, secret API key, password, private signing key or provider credential.
-   Release mode rejects this development project.
-4. For the local configuration path run
-   `flutter run --dart-define-from-file=config/dev.json`. Test a
-   successful login, cancellation, cold start on the callback, session
-   restoration, onboarding resume and logout on both platforms. Verify
-   access with two different test accounts. Review
-   [App Store Guideline 4.8](https://developer.apple.com/app-store/review/guidelines/#login-services)
-   before publishing Google-only sign-in on iOS.
+Mosaic 0.2.0 opens the system Google account picker from the sign-in button.
+On Android the official Google driver uses Credential Manager. On iOS the
+Google SDK may request Apple system authentication or consent. Mosaic has
+no browser OAuth launch, localhost redirect or Supabase URL session handler.
+The Google SDK on iOS needs its own reversed client scheme.
 
-### Troubleshoot a return to localhost
+### Register the client once per signing identity
 
-If the browser ends at `localhost:3000` after account selection, close
-that tab. Never forward, copy into a report, replay or log an authorization
-code, callback URL with parameters, verifier or session. The expected
-redirects are different at each step.
+1. Open [Clients](https://console.cloud.google.com/auth/clients?project=subtle-sublime-519102-r7)
+   in the existing Google project. Confirm the consent screen, audience,
+   test accounts and Web application client. Keep all client secrets on the
+   provider side. Reuse the Web client ID already configured in the Supabase
+   [Google provider](https://supabase.com/dashboard/project/axtmeyundmvaunyfxkjt/auth/providers).
+   Check the accepted audiences for each platform. Put the web client first
+   when listing multiple client IDs. Keep nonce verification enabled.
+2. Under Android clients, match package `app.elbertdusk.mosaic` **and** the
+   SHA-1 of the installed APK. If absent, create one Android client with
+   that exact pair in the same project. Keep existing clients. Confirm the
+   certificate with `apksigner verify --print-certs /path/to/Mosaic.apk`.
+   The development download and a fresh CI build use different certificates.
+   The fingerprint file provided with a build applies only to its signer.
+   No Firebase file is required for Google login with an explicit Web ID.
+3. For iOS, check the iOS client with the same bundle identifier in that
+   project. Add its ID to the private build settings below and confirm the
+   accepted audiences in Supabase. A generic unsigned build tests compilation
+   only. Verify sign-in on a provisioned iPhone.
 
-| Handoff | Configuration | Expected destination |
-| --- | --- | --- |
-| Google to Supabase | OAuth web client in Google Cloud | `https://axtmeyundmvaunyfxkjt.supabase.co/auth/v1/callback` |
-| Supabase to Mosaic | [mosaic-dev URL Configuration](https://supabase.com/dashboard/project/axtmeyundmvaunyfxkjt/auth/url-configuration) → Redirect URLs → Add URL | `app.elbertdusk.mosaic://auth/callback` |
+### Use the Android debug APK
 
-Save the exact mobile entry, with no extra slash, query or wildcard. Keep
-other authorized entries. Do not replace the Google redirect with the app
-scheme or change the project-wide Site URL for this fix. Supabase may fall
-back to Site URL when the requested redirect is not allowed. The local
-`additional_redirect_urls` entry documents the expected path for local Auth.
-Pulling the repository and installing an APK do not update hosted Auth.
+1. Check the installed signing identity before replacing a test build.
+   Android blocks updates signed with a different key. Preserve any local
+   drafts first. Use another device if there is data to keep. Uninstalling
+   an app removes its local data, including credentials and onboarding drafts.
+2. Select **Continue with Google**. For an unconfigured build, enter the
+   **publishable** key from [mosaic-dev API Keys](https://supabase.com/dashboard/project/axtmeyundmvaunyfxkjt/settings/api-keys)
+   in the first masked field. The app verifies the fixed development host,
+   rejects redirects and requires Google as the only enabled provider.
+3. Enter the Google **Web application client ID** in **Connect Google**.
+   Never enter a client secret, Android client ID or service key. Both
+   development settings are kept in secure storage on this device. Subsequent
+   sign-ins open the account picker directly. To correct the Web ID after a
+   failed sign-in, use **Google sign-in settings** on Welcome.
+4. Cancel once and tap again. Select the test account, finish onboarding,
+   background, resume, restart and log out. Verify the next user gets a
+   fresh picker and cannot see the previous profile. Test another account.
+   If selection immediately cancels, check the installed SHA-1, package,
+   Web client project, test-user access and Google Play services. If Supabase
+   rejects the exchange, check the audience list. Report only sanitized
+   status, build and device details. Never copy authorization URLs or tokens.
 
-Start a **fresh** flow from Mosaic on the same phone. Accept the system
-prompt to open Mosaic if offered. The expected next screen is the first
-unfinished onboarding step or Home. The server should see the provider
-callback followed by a successful PKCE code exchange. An authorization
-redirect alone is insufficient evidence. Check only counts and status codes.
-If the phone still returns to Welcome, report the build, Android version,
-approximate time and visible screen. Omit query strings and personal data.
+### Configure local builds for one-tap selection
 
-### Startup and browser return in 0.1.1
+Create ignored `config/dev.json` with these string settings.
 
-The first rendered layout starts the opening. Per-frame progress is bounded
-so a single long frame cannot skip particle formation. Reduce Motion keeps
-the static sky. Pausing completes the opening and resuming leaves it complete.
-Android routes the callback to a single task. A short-lived launch timestamp
-in secure storage skips the intro after process recreation. It grants no
-access. The SDK validates the PKCE response and owns the session. If no
-session arrives within ten seconds in the foreground, the UI offers manual
-retry. A late valid session still wins. There is no automatic sign-in loop.
+| Setting | Development value |
+| --- | --- |
+| `SUPABASE_URL` | `https://axtmeyundmvaunyfxkjt.supabase.co` |
+| `SUPABASE_PUBLISHABLE_KEY` | Development publishable key |
+| `GOOGLE_WEB_CLIENT_ID` | Web application client ID on both platforms |
+| `GOOGLE_IOS_CLIENT_ID` | iOS client ID on iOS |
 
-The Android job can run an API 30 smoke test on a public setup-branch push
-with `[android-compat]`. It installs the unconfigured debug build, backgrounds
-it and sends a simulated cancellation through the native callback intent.
-This verifies activity reuse separately from the real OAuth and process
-recreation checks on a device. CI debug keys can change between builds.
-For in-place updates, retain the same private development signing identity.
-Do not remove an installation with unsaved onboarding progress to test a new
-APK. Use another test device when certificates differ.
+On macOS run `python3 tools/configure_ios_signin.py` before building iOS.
+It validates both IDs and writes the reversed iOS scheme to ignored
+`ios/Flutter/LocalGoogle.xcconfig`. Regenerate after changing clients.
+Run `flutter run --dart-define-from-file=config/dev.json` on the target.
+Build settings are recoverable from binaries. Use client configuration only.
+Release mode rejects this development project.
+
+### Security and return behavior
+
+For each explicit tap the app generates a fresh nonce and passes its SHA-256
+digest to the platform driver. Supabase receives the original challenge and
+Google ID token through `signInWithIdToken`. On iOS an existing access grant
+is included when available. Only a verified Supabase session unlocks user
+data. The app ignores URI sessions. A timestamp retained for up to ten
+minutes suppresses the opening on interrupted process restoration. It grants
+no access. Cancellation allows manual retry. Old localhost callbacks and
+codes should be discarded. Existing server redirect lists can stay in place
+for older clients.
+
+The Android 11 smoke test installs the CI artifact, starts the activity,
+captures Welcome and checks that backgrounding and reopening via the launcher
+preserve the process and activity. It has no Google account. The picker
+tests use a fake driver to exercise challenges, cancellation, concurrency
+and token forwarding. Complete the [device plan](acceptance.md) separately.
+
+See [Google Android configuration](https://pub.dev/packages/google_sign_in_android),
+[Google iOS configuration](https://pub.dev/packages/google_sign_in_ios),
+[Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-login/auth-google)
+and [App Store Guideline 4.8](https://developer.apple.com/app-store/review/guidelines/#login-services)
+before distribution.
 
 ## Optional development push notifications
 
@@ -145,9 +160,7 @@ APK. Use another test device when certificates differ.
    Android and iOS apps with the identifier above. Do not register duplicates.
 2. Use Android Studio's Gradle signing report to verify the SHA-1 and
    SHA-256 fingerprints of the actual stable debug certificate. Register
-   those under the Android app. Avoid ephemeral CI keys. In this workspace
-   the local development certificate fingerprints were prepared in
-   `/workspace/scratch/mobile/android-user/fingerprints.txt`. Keep the
+   those under the Android app. Avoid ephemeral CI keys. Keep the
    keystore private and verify the build uses it before registration.
 3. Download both updated native files into a private directory and run
    `python3 tools/mobile_probe/check_firebase.py /path/to/private-directory`.

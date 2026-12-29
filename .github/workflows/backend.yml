@@ -7,6 +7,8 @@ on:
       - tools/database/**
       - tools/check_auth.py
       - tools/test_check_auth.py
+      - tools/configure_ios_signin.py
+      - tools/test_configure_ios_signin.py
       - supabase/**
   workflow_dispatch:
   pull_request:
@@ -15,6 +17,8 @@ on:
       - tools/database/**
       - tools/check_auth.py
       - tools/test_check_auth.py
+      - tools/configure_ios_signin.py
+      - tools/test_configure_ios_signin.py
       - supabase/**
 
 permissions:
@@ -47,8 +51,8 @@ jobs:
           echo "$RUNNER_TEMP/pg-env/bin" >> "$GITHUB_PATH"
       - name: Check database contracts in a fresh Unix socket cluster
         run: tools/database/test.sh
-      - name: Check auth and metadata probes offline
-        run: python3 -B -m unittest discover -s tools -p 'test_check_auth.py'
+      - name: Check authentication, provider probes and iOS client setup offline
+        run: python3 -B -m unittest discover -s tools -p 'test_*.py'
       - name: Check Deno 2.9.10 Edge Functions
         working-directory: supabase/functions
         run: deno task check

@@ -1,8 +1,8 @@
 project_id = "mosaic"
 
-# Local auth only. Mirror this exact path in the hosted Redirect URLs list.
+# Local Auth only. Mobile sign-in exchanges a Google ID token directly.
 [auth]
-additional_redirect_urls = ["app.elbertdusk.mosaic://auth/callback"]
+additional_redirect_urls = []
 
 [functions.mosaic-media]
 verify_jwt = true
