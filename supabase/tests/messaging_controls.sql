@@ -1,0 +1,55 @@
+begin;
+do $$
+declare
+ a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid();
+ sa uuid:=gen_random_uuid(); sb uuid:=gen_random_uuid(); sc uuid:=gen_random_uuid();
+ mid uuid; exp uuid; claims jsonb:=jsonb_build_object('app_metadata',jsonb_build_object('provider','google'));
+begin
+ insert into auth.users(id) values(a),(b),(c);
+ insert into auth.sessions(id,user_id) values(sa,a),(sb,b),(sc,c);
+ set local role authenticated;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',sa))::text,true);
+ perform public.finish_onboarding('Alpha','thread_alpha','1999-01-01','{}');
+ update public.preferences set message_requests=true where user_id=a;
+ perform set_config('request.jwt.claim.sub',c::text,true);
+ perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',sc))::text,true);
+ perform public.finish_onboarding('Gamma','thread_gamma','2001-01-01','{}');
+ insert into public.friendships(requester_id,recipient_id) values(c,a);
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',sb))::text,true);
+ perform public.finish_onboarding('Beta','thread_beta','2000-01-01','{}');
+ perform public.message_request(a,'request');
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',sa))::text,true);
+ perform public.message_request(b,'accepted');
+ if not exists(select from public.contacts() where id=b and display_name is null) then raise exception 'approved conversation'; end if;
+ insert into public.direct_messages(sender_id,recipient_id,body) values(a,b,'My message') returning id into mid;
+ perform public.direct_action(mid,'pin');
+ if not exists(select from public.direct_messages where id=mid and pinned_at is not null) then raise exception 'pin'; end if;
+ perform public.direct_action(mid,'unpin');
+ begin perform public.direct_action(mid,'forward',c::text); raise exception 'pending forward'; exception when insufficient_privilege then null; end;
+ update public.friendships set status='accepted' where requester_id=c;
+ perform public.direct_action(mid,'forward',c::text);
+ update public.preferences set disappearing_seconds=60 where user_id=a;
+ insert into public.direct_messages(sender_id,recipient_id,body) values(a,b,'Temporary') returning id into exp;
+ begin perform public.direct_action(exp,'forward',c::text); raise exception 'timed forward'; exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claim.sub',c::text,true);
+ perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',sc))::text,true);
+ if not exists(select from public.direct_messages where forwarded and body='My message' and reply_to is null
+ and sender_id=a and recipient_id=c and attachment_ref is null) then raise exception 'forward'; end if;
+ begin perform public.direct_action(mid,'react','♥'); raise exception 'outsider action'; exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',sb))::text,true);
+ perform public.direct_action(mid,'react','♥');
+ perform public.direct_action(mid,'reply','Received');
+ begin perform public.direct_action(mid,'pin'); raise exception 'recipient pin'; exception when insufficient_privilege then null; end;
+ begin perform public.direct_action(mid,'forward',c::text); raise exception 'recipient forward'; exception when insufficient_privilege then null; end;
+ insert into public.blocked_users values(b,a);
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',sa))::text,true);
+ begin perform public.direct_action(mid,'edit','after block'); raise exception 'edit after block'; exception when insufficient_privilege then null; end;
+ if exists(select from public.contacts() where id=b) then raise exception 'blocked contact'; end if;
+ reset role;
+end $$;
+rollback;
