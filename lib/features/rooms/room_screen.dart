@@ -31,7 +31,9 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
     super.initState();
     lifecycle = AppLifecycleListener(
       onResume: () {
-        if (mounted) unawaited(ref.read(roomProvider(widget.roomId)).refresh());
+        if (mounted) {
+          unawaited(ref.read(roomProvider(widget.roomId)).refresh());
+        }
       },
     );
   }
@@ -43,7 +45,9 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
   }
 
   Future<void> _leave(RoomController room) async {
-    if (leaving || room.sessionId == null) return;
+    if (leaving || room.sessionId == null) {
+      return;
+    }
     final session = (
       id: room.id,
       title: room.title,
@@ -57,13 +61,19 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
           : 'Leave this session?',
       closing ? 'Close room' : 'Leave',
     );
-    if (!mounted || !accepted) return;
+    if (!mounted || !accepted) {
+      return;
+    }
     setState(() => leaving = true);
     await attempt(context, () async {
       await room.leave(session);
-      if (mounted) await Navigator.of(context).maybePop();
+      if (mounted) {
+        await Navigator.of(context).maybePop();
+      }
     });
-    if (mounted) setState(() => leaving = false);
+    if (mounted) {
+      setState(() => leaving = false);
+    }
   }
 
   Future<void> _enter(RoomController room) async {
@@ -74,11 +84,17 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
         'Leave “${other.title}” first? This closes a temporary room you own.',
         'Leave and switch',
       );
-      if (!mounted || !agreed) return;
+      if (!mounted || !agreed) {
+        return;
+      }
     }
     await attempt(context, () async {
-      if (other != null && other.id != room.id) await room.leave(other);
-      if (mounted) await room.enter();
+      if (other != null && other.id != room.id) {
+        await room.leave(other);
+      }
+      if (mounted) {
+        await room.enter();
+      }
     });
   }
 
@@ -238,6 +254,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
                           RoomMediaPanel(
                             roomId: room.id,
                             sessionId: sid,
+                            isOwner: room.owner,
                             visible: visible && tab == 1,
                           )
                         else

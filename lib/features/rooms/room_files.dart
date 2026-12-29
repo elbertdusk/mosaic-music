@@ -54,7 +54,9 @@ class _RoomFilesState extends State<RoomFiles> {
         type: FileType.custom,
         allowedExtensions: _types.keys.toList(),
       );
-      if (file == null || !mounted) return;
+      if (file == null || !mounted) {
+        return;
+      }
       final mime = _types[file.extension?.toLowerCase()];
       final limit = room.settings['file_limit_bytes'] as int;
       if (mime == null) {
@@ -64,14 +66,18 @@ class _RoomFilesState extends State<RoomFiles> {
       final bytes = BytesBuilder(copy: false);
       // The native picker can report an unknown length. Bound the stream itself.
       await for (final chunk in file.readAsByteStream()) {
-        if (!mounted) return;
+        if (!mounted) {
+          return;
+        }
         if (bytes.length + chunk.length > limit) {
           await notice(context, 'This room accepts files up to $limit bytes.');
           return;
         }
         bytes.add(chunk);
       }
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       if (bytes.isEmpty) {
         await notice(context, 'The file is empty.');
         return;
@@ -80,24 +86,32 @@ class _RoomFilesState extends State<RoomFiles> {
         context,
         'Share the original file, including any embedded metadata, with this room?',
         'Share',
-      ))
+      )) {
         return;
-      if (!mounted || !room.connected) return;
+      }
+      if (!mounted || !room.connected) {
+        return;
+      }
       await room.client.functions.invoke(
         'mosaic-upload',
         headers: {'Content-Type': mime, 'x-mosaic-room': room.id},
         body: bytes.takeBytes(),
       );
       await room.refresh('files');
-      if (mounted) await notice(context, 'File shared.');
+      if (mounted) {
+        await notice(context, 'File shared.');
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         await notice(
           context,
           'Upload unavailable. Check your connection, permissions and file format.',
         );
+      }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+      }
     }
   }
 
@@ -201,10 +215,13 @@ class _ViewerState extends State<_Viewer> {
   void initState() {
     super.initState();
     final expiryTime = DateTime.tryParse(file['expires_at'] ?? '');
-    if (expiryTime != null)
+    if (expiryTime != null) {
       expiry = Timer(expiryTime.difference(DateTime.now()), () {
-        if (mounted) setState(() {});
+        if (mounted) {
+          setState(() {});
+        }
       });
+    }
     download = room.client.storage
         .from('room-files')
         .download(file['object_path']);
@@ -222,7 +239,9 @@ class _ViewerState extends State<_Viewer> {
     List<List<double>>? points,
     bool start = false,
   }) async {
-    if (busy || !allowed) return;
+    if (busy || !allowed) {
+      return;
+    }
     if (!sharing && !start) {
       setState(() {
         myPage = at ?? myPage;
@@ -247,20 +266,27 @@ class _ViewerState extends State<_Viewer> {
       );
       await room.refresh('presentation');
     });
-    if (mounted)
+    if (mounted) {
       setState(() {
         busy = false;
-        if (at == 0) pen = false;
+        if (at == 0) {
+          pen = false;
+        }
       });
+    }
   }
 
   Future<void> save() async {
-    if (!allowed) return;
+    if (!allowed) {
+      return;
+    }
     await attempt(context, () async {
       final bytes = await room.client.storage
           .from('room-files')
           .download(file['object_path']);
-      if (!mounted || !allowed) return;
+      if (!mounted || !allowed) {
+        return;
+      }
       await FilePicker.saveFile(
         fileName: "Mosaic-${file['id']}.${_extension(file)}",
         bytes: bytes,
@@ -293,12 +319,14 @@ class _ViewerState extends State<_Viewer> {
             : FutureBuilder<Uint8List>(
                 future: download,
                 builder: (context, snapshot) {
-                  if (snapshot.hasError)
+                  if (snapshot.hasError) {
                     return const Empty(
                       'This file cannot be opened. Check that you still have access.',
                     );
-                  if (!snapshot.hasData)
+                  }
+                  if (!snapshot.hasData) {
                     return const Center(child: CupertinoActivityIndicator());
+                  }
                   final bytes = snapshot.data!;
                   switch (file['media_type']) {
                     case 'application/pdf':
@@ -312,13 +340,15 @@ class _ViewerState extends State<_Viewer> {
                         errorBuilder: (_, _, _) =>
                             const Empty('Unsupported or invalid PDF.'),
                         builder: (ctx, doc) {
-                          if (doc == null)
+                          if (doc == null) {
                             return const Center(
                               child: CupertinoActivityIndicator(),
                             );
+                          }
                           final count = doc.pages.length;
-                          if (count == 0)
+                          if (count == 0) {
                             return const Empty('The document is empty.');
+                          }
                           return reader(
                             PdfPageView(
                               document: doc,
@@ -365,7 +395,9 @@ class _ViewerState extends State<_Viewer> {
     final annotate = sharing && room.settings['allow_annotations'] == true;
     final active = pen && annotate;
     final show = indiv || following || canPresent;
-    if (!show) return const Empty('Waiting for the presenter.');
+    if (!show) {
+      return const Empty('Waiting for the presenter.');
+    }
     return Column(
       children: [
         if (sharing || canPresent || presentation != null)
@@ -422,6 +454,7 @@ class _ViewerState extends State<_Viewer> {
           child: ClipRect(
             child: LayoutBuilder(
               builder: (context, bounds) => InteractiveViewer(
+                key: ValueKey((page, zoom)),
                 scaleEnabled: false,
                 panEnabled: !active && zoom > 1,
                 boundaryMargin: EdgeInsets.symmetric(
@@ -435,7 +468,9 @@ class _ViewerState extends State<_Viewer> {
                     onTapUp: !active || busy
                         ? null
                         : (d) {
-                            if (marks.length >= 100) return;
+                            if (marks.length >= 100) {
+                              return;
+                            }
                             update(
                               points: [
                                 ...marks,
@@ -559,12 +594,16 @@ class _LocalClipState extends State<_LocalClip> {
 
   Future<void> prepare() async {
     final temp = await getTemporaryDirectory();
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     directory = await temp.createTemp('mosaic-view-');
     final local = await File(
       '${directory!.path}/original.${widget.extension}',
     ).writeAsBytes(widget.bytes, flush: true);
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     if (widget.extension == 'mp4') {
       video = VideoPlayerController.file(
         local,
@@ -607,12 +646,14 @@ class _LocalClipState extends State<_LocalClip> {
   Widget build(BuildContext context) => FutureBuilder<void>(
     future: ready,
     builder: (context, snapshot) {
-      if (snapshot.hasError)
+      if (snapshot.hasError) {
         return const Empty('This device cannot play the file.');
-      if (snapshot.connectionState != ConnectionState.done)
+      }
+      if (snapshot.connectionState != ConnectionState.done) {
         return const Center(child: CupertinoActivityIndicator());
+      }
       final player = video;
-      if (player != null)
+      if (player != null) {
         return ValueListenableBuilder<VideoPlayerValue>(
           valueListenable: player,
           builder: (context, value, _) => controls(
@@ -628,6 +669,7 @@ class _LocalClipState extends State<_LocalClip> {
             player.seekTo,
           ),
         );
+      }
       final music = audio!;
       return StreamBuilder<PlayerState>(
         stream: music.playerStateStream,
@@ -678,7 +720,9 @@ class _LocalClipState extends State<_LocalClip> {
               await pause();
               return;
             }
-            if (position >= duration) await seek(Duration.zero);
+            if (position >= duration) {
+              await seek(Duration.zero);
+            }
             await play();
           }),
           child: Icon(

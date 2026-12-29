@@ -6,9 +6,10 @@ class RoomMediaPanel extends ConsumerStatefulWidget {
     required this.roomId,
     required this.sessionId,
     required this.visible,
+    this.isOwner = false,
   });
   final String roomId, sessionId;
-  final bool visible;
+  final bool visible, isOwner;
   @override
   ConsumerState<RoomMediaPanel> createState() => _RoomMediaPanelState();
 }
@@ -18,7 +19,7 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
   final search = TextEditingController();
   final playlist = TextEditingController();
   final _names = <String, String>{};
-  final _music = MediaCoordinator.instance.music;
+  final _music = MediaCoordinator.instance._music;
   String source = 'audius';
   List<RowData>? results;
   ListenGrant? video;
@@ -65,8 +66,9 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
     }
     if (!old.visible && widget.visible) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted)
+        if (mounted) {
           ref.invalidate(playbackRules((room: room, source: source)));
+        }
       });
     }
   }
@@ -155,8 +157,9 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
           !widget.visible ||
           !foreground ||
           version != _epoch ||
-          !youtube)
+          !youtube) {
         return;
+      }
       final current = ref.read(roomQueue(session)).asData?.value;
       if (current == null ||
           !current.any(
@@ -164,8 +167,9 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                 r['id'] == item['id'] &&
                 r['revision'] == item['revision'] &&
                 r['state'] == 'playing',
-          ))
+          )) {
         return;
+      }
       setState(() {
         video = grant;
         follow = sync;
@@ -192,6 +196,47 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
       unawaited(watch(active, sync: true));
     }
   }
+
+  Future<void> advance(RowData row, RowData rules) => perform(() async {
+    final upcoming =
+        ref
+            .read(roomQueue(session))
+            .asData
+            ?.value
+            .where(
+              (item) => item['state'] == 'queued' && item['provider'] == source,
+            )
+            .toList() ??
+        <RowData>[];
+    final repeat = rules['repeat_mode'];
+    if (repeat == 'one' || (repeat == 'all' && upcoming.isEmpty)) {
+      await api.command(row, 'seek', position: 0);
+      return;
+    }
+    final gateway = api;
+    final sid = session;
+    final provider = source;
+    // Only the client that wins the revision check may start the next item.
+    await gateway.command(row, 'finish');
+    if (upcoming.isEmpty || !mounted) return;
+    if (rules['shuffle'] == true) upcoming.shuffle();
+    await gateway.command(upcoming.first, 'play');
+    if (repeat == 'all' && rules['allow_queue'] == true && mounted) {
+      // Repeated songs still go through the normal queue and approval rules.
+      await gateway.request(sid, provider, row['media_id'] as String);
+    }
+  });
+
+  Future<void> changeRules(RowData patch) => perform(() async {
+    await api.db
+        .from('playback_settings')
+        .update(patch)
+        .eq('room_id', room)
+        .eq('provider', source)
+        .select('room_id')
+        .single();
+    if (mounted) ref.invalidate(playbackRules((room: room, source: source)));
+  });
 
   Future<void> savePlaylist() => perform(() async {
     final title = playlist.text.trim();
@@ -303,8 +348,9 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                             maxLength: 100,
                             onSubmit: (_) => find(),
                             onChanged: (value) {
-                              if (results != null)
+                              if (results != null) {
                                 setState(() => results = null);
+                              }
                             },
                           ),
                         ),
@@ -394,6 +440,12 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                     const Text('No playlists yet.', style: caption),
                   for (final row in list.asData?.value ?? <RowData>[])
                     _album(row, canAdd),
+                  if (widget.isOwner && cfg != null)
+                    _PlaybackOptions(
+                      key: ValueKey(source),
+                      rules: cfg,
+                      update: changeRules,
+                    ),
                 ],
               ),
             ),
@@ -576,6 +628,7 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                   () => command(row, running ? 'pause' : 'resume'),
                 ),
                 _action('Seek', () => perform(() => _seek(row))),
+                _action('Advance', () => advance(row, cfg)),
                 _action('Skip', () => command(row, 'skip')),
               ],
             ),
@@ -626,4 +679,153 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
     );
     if (seek != null && mounted) await api.command(row, 'seek', position: seek);
   }
+}
+
+class _PlaybackOptions extends StatefulWidget {
+  const _PlaybackOptions({
+    super.key,
+    required this.rules,
+    required this.update,
+  });
+  final RowData rules;
+  final Future<void> Function(RowData) update;
+  @override
+  State<_PlaybackOptions> createState() => _PlaybackOptionsState();
+}
+
+class _PlaybackOptionsState extends State<_PlaybackOptions> {
+  bool open = false;
+  final limit = TextEditingController();
+  String? error;
+
+  @override
+  void dispose() {
+    limit.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rules = widget.rules;
+    Widget toggle(String field, String title) => LineItem(
+      title,
+      trailing: CupertinoSwitch(
+        activeTrackColor: cyan,
+        value: rules[field] == true,
+        onChanged: (v) => widget.update({field: v}),
+      ),
+    );
+    Widget segments(String field, Map<String, String> labels) =>
+        CupertinoSlidingSegmentedControl<String>(
+          groupValue: rules[field] as String,
+          children: labels.map((id, label) => MapEntry(id, Text(label))),
+          onValueChanged: (v) {
+            if (v != null) widget.update({field: v});
+          },
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Section(
+          'Playback settings',
+          action: open ? 'Done' : 'Edit',
+          onTap: () {
+            setState(() {
+              open = !open;
+              error = null;
+              limit.text = rules['queue_limit']?.toString() ?? '';
+            });
+          },
+        ),
+        if (open) ...[
+          const Text('Who can control playback?', style: caption),
+          const SizedBox(height: 10),
+          segments('control_mode', const {
+            'host': 'Host',
+            'permissions': 'By role',
+            'shared': 'Shared',
+          }),
+          toggle('allow_queue', 'Allow requests'),
+          if (rules['allow_queue'] == true) ...[
+            toggle('request_approval', 'Require approval'),
+            Row(
+              children: [
+                Expanded(
+                  child: Field(
+                    limit,
+                    'Queue limit · blank for none',
+                    maxLength: 9,
+                    type: TextInputType.number,
+                  ),
+                ),
+                CupertinoButton(
+                  onPressed: () {
+                    final value = int.tryParse(limit.text.trim());
+                    if (limit.text.trim().isNotEmpty &&
+                        (value == null || value < 1)) {
+                      setState(() => error = 'Use a positive whole number.');
+                      return;
+                    }
+                    FocusScope.of(context).unfocus();
+                    setState(() => error = null);
+                    unawaited(widget.update({'queue_limit': value}));
+                  },
+                  child: const Text('Set'),
+                ),
+              ],
+            ),
+            if (error != null) Text(error!, style: caption),
+          ],
+          toggle('synchronized_playback', 'Synchronize playback'),
+          if (rules['synchronized_playback'] == true)
+            toggle('allow_resync', 'Allow resync'),
+          toggle('vote_skip', 'Allow skip votes'),
+          if (rules['vote_skip'] == true) ...[
+            Text("Votes needed · ${rules['vote_percent']}%", style: caption),
+            _Threshold(
+              key: ValueKey(rules['vote_percent']),
+              initial: rules['vote_percent'] as int,
+              onChanged: (value) => widget.update({'vote_percent': value}),
+            ),
+          ],
+          toggle('shuffle', 'Shuffle up next'),
+          const Text('Repeat when advancing', style: caption),
+          const SizedBox(height: 10),
+          segments('repeat_mode', const {
+            'off': 'Off',
+            'one': 'One',
+            'all': 'All',
+          }),
+        ],
+      ],
+    );
+  }
+}
+
+class _Threshold extends StatefulWidget {
+  const _Threshold({super.key, required this.initial, required this.onChanged});
+  final int initial;
+  final ValueChanged<int> onChanged;
+  @override
+  State<_Threshold> createState() => _ThresholdState();
+}
+
+class _ThresholdState extends State<_Threshold> {
+  late double value = widget.initial.toDouble();
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: CupertinoSlider(
+          value: value,
+          min: 1,
+          max: 100,
+          divisions: 99,
+          onChanged: (v) => setState(() => value = v),
+          onChangeEnd: (v) => widget.onChanged(v.round()),
+        ),
+      ),
+      Text('${value.round()}%', style: caption),
+    ],
+  );
 }

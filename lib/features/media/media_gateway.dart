@@ -115,7 +115,7 @@ class MediaGateway {
             'item_id': item['id'],
             'revision': item['revision'],
             'command': command,
-            if (position != null) 'offset_ms': position,
+            'offset_ms': ?position,
           },
         )).data
         as RowData;

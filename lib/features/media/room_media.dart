@@ -21,8 +21,8 @@ part 'panel.dart';
 class MediaCoordinator with WidgetsBindingObserver {
   MediaCoordinator._();
   static final instance = MediaCoordinator._();
-  final voice = _Voice();
-  final music = _Music();
+  final _voice = _Voice();
+  final _music = _Music();
   bool _ready = false;
   Future<void> initialize() async {
     if (_ready) return;
@@ -30,24 +30,24 @@ class MediaCoordinator with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     Supabase.instance.client.auth.onAuthStateChange.listen((event) {
       if (event.session == null) {
-        unawaited(voice.leave());
-        unawaited(music.leave());
+        unawaited(_voice.leave());
+        unawaited(_music.leave());
       }
     });
-    await music.prepare();
+    await _music.prepare();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
-      unawaited(voice.silence());
+      unawaited(_voice.silence());
     }
   }
 
   Future<void> endSession(String sessionId) async {
     await Future.wait([
-      if (voice.session == sessionId) voice.leave(),
-      if (music.session == sessionId) music.leave(),
+      if (_voice.session == sessionId) _voice.leave(),
+      if (_music.session == sessionId) _music.leave(),
     ]);
   }
 }

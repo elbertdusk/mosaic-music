@@ -28,11 +28,16 @@ class _Voice extends ChangeNotifier {
     if (room?.connectionState == lk.ConnectionState.disconnected) {
       unawaited(leave());
     } else {
+      if (deafened) unawaited(_setDeafened(true));
       notifyListeners();
     }
   }
 
-  Future<void> join(String sid, {bool speak = false}) async {
+  Future<void> join(
+    String sid, {
+    bool speak = false,
+    bool reserve = false,
+  }) async {
     if (busy) return;
     busy = true;
     notifyListeners();
@@ -41,14 +46,19 @@ class _Voice extends ChangeNotifier {
       if (session != null && session != sid) await leave();
       session = sid;
       final generation = ++_generation;
-      if (speak && !(await Permission.microphone.request()).isGranted) {
+      if ((speak || reserve) &&
+          !(await Permission.microphone.request()).isGranted) {
         throw const MediaIssue(
           'Enable microphone access in device settings to speak.',
         );
       }
       if (generation != _generation) return;
-      if (speak && !granted) {
+      if ((speak || reserve) && !granted) {
         await action(sid, 'speak');
+        if (generation != _generation) {
+          await action(sid, 'release');
+          return;
+        }
         granted = true;
       }
       if (generation != _generation) return;
@@ -100,7 +110,13 @@ class _Voice extends ChangeNotifier {
 
   Future<void> _enable(int intent) async {
     final local = room?.localParticipant;
-    if (local == null || !granted || intent != _micIntent) return;
+    if (local == null ||
+        !granted ||
+        deafened ||
+        intent != _micIntent ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     await local.setMicrophoneEnabled(true);
     if (intent != _micIntent) await local.setMicrophoneEnabled(false);
     notifyListeners();
@@ -133,25 +149,37 @@ class _Voice extends ChangeNotifier {
     if (person != null) {
       for (final track in person.audioTrackPublications) {
         final audio = track.track;
-        if (audio != null)
+        if (audio != null) {
           await Helper.setVolume(value, audio.mediaStreamTrack);
+        }
       }
     }
     notifyListeners();
   }
 
+  Future<void> _setDeafened(bool quiet) async {
+    final current = room;
+    if (current == null) return;
+    try {
+      for (final person in current.remoteParticipants.values.toList()) {
+        for (final publication in person.audioTrackPublications.toList()) {
+          if (quiet != deafened || current != room) return;
+          if (quiet && publication.enabled) {
+            await publication.disable();
+          } else if (!quiet && !publication.enabled) {
+            await publication.enable();
+          }
+        }
+      }
+    } catch (_) {
+      if (quiet && current == room) await leave();
+    }
+  }
+
   Future<void> deafen() async {
     deafened = !deafened;
     if (deafened) await silence();
-    for (final person in room!.remoteParticipants.values) {
-      for (final publication in person.audioTrackPublications) {
-        if (deafened) {
-          await publication.disable();
-        } else {
-          await publication.enable();
-        }
-      }
-    }
+    await _setDeafened(deafened);
     notifyListeners();
   }
 
@@ -221,19 +249,30 @@ class RoomVoicePanel extends ConsumerStatefulWidget {
 }
 
 class _VoicePanelState extends ConsumerState<RoomVoicePanel> {
-  final voice = MediaCoordinator.instance.voice;
+  final voice = MediaCoordinator.instance._voice;
   Timer? poll;
+  int? _heldPointer;
+
+  void releaseMic(int? pointer) {
+    if (_heldPointer == null || pointer != _heldPointer) return;
+    _heldPointer = null;
+    if (voice.session == widget.sessionId) unawaited(voice.silence());
+  }
+
   @override
   void initState() {
     super.initState();
     poll = Timer.periodic(const Duration(seconds: 12), (_) {
-      if (mounted && (TickerMode.of(context) || voice.connected))
+      if (mounted &&
+          (TickerMode.valuesOf(context).enabled || voice.connected)) {
         ref.invalidate(_voiceInfo(widget.roomId));
+      }
     });
   }
 
   @override
   void dispose() {
+    releaseMic(_heldPointer);
     poll?.cancel();
     super.dispose();
   }
@@ -299,24 +338,42 @@ class _VoicePanelState extends ConsumerState<RoomVoicePanel> {
                   child: Column(
                     children: [
                       if (allowed && data.settings['push_to_talk'] == true)
-                        Listener(
-                          onPointerDown: voice.deafened
-                              ? null
-                              : (_) => perform(() => voice.speak(session)),
-                          onPointerUp: (_) => voice.silence(),
-                          onPointerCancel: (_) => voice.silence(),
-                          child: Container(
-                            alignment: Alignment.center,
-                            height: 64,
-                            color: const Color(0x01000000),
-                            child: Text(
-                              talk ? 'Speaking…' : 'Hold to talk',
-                              style: subhead.copyWith(
-                                color: voice.deafened ? dim : cyan,
+                        if (!voice.granted)
+                          Pill(
+                            label: 'Enable push to talk',
+                            icon: CupertinoIcons.mic_slash_fill,
+                            onPressed: voice.deafened
+                                ? null
+                                : () => perform(
+                                    () => voice.join(session, reserve: true),
+                                  ),
+                          )
+                        else
+                          Listener(
+                            onPointerDown: voice.deafened
+                                ? null
+                                : (event) {
+                                    if (_heldPointer != null) return;
+                                    _heldPointer = event.pointer;
+                                    unawaited(
+                                      perform(() => voice.speak(session)),
+                                    );
+                                  },
+                            onPointerUp: (event) => releaseMic(event.pointer),
+                            onPointerCancel: (event) =>
+                                releaseMic(event.pointer),
+                            child: Container(
+                              alignment: Alignment.center,
+                              height: 64,
+                              color: const Color(0x01000000),
+                              child: Text(
+                                talk ? 'Speaking…' : 'Hold to talk',
+                                style: subhead.copyWith(
+                                  color: voice.deafened ? dim : cyan,
+                                ),
                               ),
                             ),
-                          ),
-                        )
+                          )
                       else if (allowed)
                         Pill(
                           label: talk ? 'Mute' : 'Unmute',
@@ -367,7 +424,7 @@ class _VoicePanelState extends ConsumerState<RoomVoicePanel> {
                         ],
                       ),
                       if (voice.granted && !talk)
-                        Text(
+                        const Text(
                           'Your speaker slot is reserved until you leave voice.',
                           style: caption,
                           textAlign: TextAlign.center,
@@ -452,11 +509,12 @@ class _VoicePanelState extends ConsumerState<RoomVoicePanel> {
     try {
       await voice.setVolume(id, value);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         await notice(
           context,
           'Individual volume is unavailable on this audio route.',
         );
+      }
     }
   }
 }

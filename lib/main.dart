@@ -240,6 +240,22 @@ class _HomeState extends ConsumerState<HomeShell> {
   late final InboxUpdates inbox;
   late final StreamSubscription<void> push;
   late final AppLifecycleListener listener;
+  Timer? pulse;
+  Future<void> presence(bool foreground) async {
+    pulse?.cancel();
+    if (foreground) {
+      pulse = Timer.periodic(const Duration(seconds: 55), (_) {
+        if (mounted) {
+          ref.invalidate(activityProvider);
+          unawaited(presence(true));
+        }
+      });
+    }
+    try {
+      await db.rpc('set_presence', params: {'p_foreground': foreground});
+    } catch (_) {}
+  }
+
   void refresh() {
     if (!mounted) return;
     ref.invalidate(directoryProvider);
@@ -253,13 +269,21 @@ class _HomeState extends ConsumerState<HomeShell> {
     super.initState();
     inbox = InboxUpdates(refresh);
     push = pushUpdates.listen((_) => refresh());
-    listener = AppLifecycleListener(onResume: refresh);
+    unawaited(presence(true));
+    listener = AppLifecycleListener(
+      onResume: () {
+        refresh();
+        unawaited(presence(true));
+      },
+      onPause: () => unawaited(presence(false)),
+    );
   }
 
   @override
   void dispose() {
     inbox.close();
     push.cancel();
+    pulse?.cancel();
     listener.dispose();
     super.dispose();
   }

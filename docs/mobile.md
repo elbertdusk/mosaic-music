@@ -1,104 +1,142 @@
-# Mobile environment verification
+# Mobile development and verification
 
-The setup branch has no application checkout or local draft. The isolated
-[build probe](../tools/mobile_probe/run.sh) generates a disposable Android and
-iOS project from the pinned Flutter release and replaces its entry point before
-dependency resolution. It calls no user services and renders no screens. Keep
-the draft and design assets separate. Use this target for debug builds only.
+The Flutter application starts at [lib/main.dart](../lib/main.dart). Its
+Android application ID, iOS bundle identifier and OAuth URL scheme are
+`app.elbertdusk.mosaic`. A debug build without provider configuration can
+render the welcome flow. Signing in requires the existing Supabase project.
+Keep the development signing key, Firebase files and local configuration
+outside Git and public artifacts.
 
-## Evidence from the Linux workspace
+## Build the application
 
-| Check | Result |
-| --- | --- |
-| Flutter source | Official [3.50.4](https://github.com/flutter/flutter/tree/3.50.4) at `fd84ba6db81a704a5cc59ea539c3ecc244c930b3` checked out. Flutter bootstrap failed at the Dart SDK download with HTTP 403 from the managed proxy for `storage.googleapis.com`. Dart 3.14.4 remains unverified. |
-| Java and Gradle | The base image included a JRE. Temurin JDK 21.0.13+9 and Gradle 9.5.0 were downloaded and checked against the publishers' SHA-256 files. The Flutter Gradle plugin compiled with Kotlin DSL plugin 6.5.7. Compiler warnings originated in Flutter tooling. A separate project with the rendered Flutter settings template and an empty app module resolved AGP 9.3.1 and Kotlin 2.4.20 and completed Gradle help. This tests plugin resolution only. |
-| Android | SDK and command-line tools absent. A local debug key was generated outside Git with restricted permissions. Both certificate fingerprints were derived. APK signing and Firebase registration remain unverified. |
-| Native downloads | The published `livekit_client` 2.16.0 declares `livekit_ffi` ^0.19.0. The 0.19.0 package and its Android arm64, iOS arm64 and Linux x64 release archives passed HTTPS and SHA-256 checks with the managed system CA. No LiveKit credential was used. The Dart hook still needs a real build. |
-| Firebase | Neither native configuration file was present. Four synthetic Python tests passed for identity validation, including missing files, malformed input and mismatches. No live app, delivery or plan check. |
-| CI | Workflow syntax validated with actionlint 1.7.12 and script syntax with Bash. No hosted run verified. |
-| Outstanding | Dependency lock, analyze, Flutter tests, Android debug build, iOS build, real Google sign-in, LiveKit audio and push delivery. |
-
-The two Gradle checks can be repeated on this machine independently of the
-Flutter engine download.
-
-```sh
-source /workspace/scratch/mobile/env.sh
-gradle --no-daemon -p "$FLUTTER_ROOT/packages/flutter_tools/gradle" compileKotlin
-gradle --no-daemon -p /workspace/scratch/mobile/native-settings help
-```
-
-## Repeat the build
-
-1. Install [Flutter](https://docs.flutter.dev/install) 3.50.4, Python 3 and
-   JDK 21. Use the release tag and verify the commit above. Allow the official
-   Flutter engine host `storage.googleapis.com`, Pub, Google Maven, Maven
-   Central, Gradle Plugin Portal, Gradle distributions and GitHub release assets
-   over HTTPS. Keep proxy and certificate checks enabled.
-2. In this Cloud workspace the installed tools can be selected with
-   `source /workspace/scratch/mobile/env.sh`. This script and its private
-   Gradle settings are local to the running machine. They use the configured
-   proxy and a copy of the JDK trust store with the environment-managed proxy
-   CA. On other machines use the locally trusted CA and proxy settings.
-   Do not copy that CA into a release or suppress certificate errors. If a
-   native download fails, check the exact target archive and checksum in
-   [LiveKit releases](https://github.com/livekit/rust-sdks/releases/tag/livekit-ffi/v0.19.0)
-   through the same trusted network as the Dart process.
-3. For Android use [Android Studio SDK Manager](https://developer.android.com/tools/sdkmanager).
-   Review the [SDK terms](https://developer.android.com/studio/terms) and
-   accept them only if authorized. Install command-line tools, platform tools,
-   SDK Platform 36, Build Tools 36.0.0 and the template NDK 28.2.13676358
-   when needed. Set `ANDROID_HOME` to the installed SDK. Run
-   `flutter doctor -v` locally and review any outstanding licenses. Keep
-   machine-specific paths and signing information private.
-4. Run from the repository root.
+1. Install [Flutter 3.50.4](https://github.com/flutter/flutter/tree/3.50.4)
+   at `fd84ba6db81a704a5cc59ea539c3ecc244c930b3` with Dart 3.14.4,
+   Python 3 and JDK 21. Check `flutter doctor -v`. Allow access to official
+   Flutter engine storage, Pub, Google Maven, Maven Central, Gradle, GitHub
+   release assets and Apple package sources over verified HTTPS.
+2. For Android, install the [SDK tools](https://developer.android.com/tools/sdkmanager),
+   platform 36, Build Tools 36.0.0 and NDK 28.2.13676358. Point
+   `ANDROID_HOME` at the SDK and review any outstanding license requirements.
+   The Flutter defaults target API 36 and support API 24 and later. The
+   wrapper pins Gradle 9.5.0 and its SHA-256 digest. The settings file pins
+   Android Gradle Plugin 9.3.1 and Kotlin 2.4.20.
+3. Run the relevant target from the repository root.
 
    ```sh
    tools/mobile_probe/run.sh test
    tools/mobile_probe/run.sh android
    ```
 
-   The Android target also runs the tests, builds the APK and checks its
-   signature with `apksigner`. The script reports a fresh build directory.
-   The APK stays in its `build/app/outputs/flutter-apk/` directory. Once
-   dependency resolution and native builds pass, review the generated
-   `pubspec.lock` and check it into `tools/mobile_probe/`. The script then
-   enforces that lock. Direct package versions are pinned in the meantime.
-5. On macOS install a [compatible Xcode and iOS toolchain](https://docs.flutter.dev/platform-integration/ios/setup)
-   and the package manager required by the plugins, then run
-   `tools/mobile_probe/run.sh ios`. This produces an unsigned debug build.
-   For device tests configure the development team, signing certificate and
-   provisioning profile in Xcode. Verify platform deployment targets before
-   raising minimum OS versions.
+   Each target runs Python configuration tests, resolves the root
+   `pubspec.yaml`, enforces `pubspec.lock` when present, runs Flutter
+   analysis and executes the Flutter tests. Android also builds
+   `build/app/outputs/flutter-apk/app-debug.apk`, verifies the signature
+   with `apksigner` and checks its package name with `aapt`. Review and
+   commit the generated root lockfile after a successful resolution.
+4. For iOS use [macOS with Xcode](https://docs.flutter.dev/platform-integration/ios/setup),
+   a current Swift toolchain, Swift Package Manager and CocoaPods for
+   plugins that require it. The minimum iOS target is 15.0. Run
+   `tools/mobile_probe/run.sh ios` for an unsigned debug build and a bundle
+   ID check. Open `ios/Runner.xcworkspace` and configure the development
+   team, provisioning profile and signing certificate for device tests.
+   The standard debug target requests no APNs entitlement.
 
-The [workflow](../.github/workflows/mobile-probe.yml) uses a Linux runner with
-read-only repository permissions. It runs on relevant development branch pushes and pull requests. Manual
-dispatch works once the workflow is on the default branch. It receives no
-provider secrets or signing keys. Check remaining included minutes and the
-spending cap first. No hosted macOS runner is required.
+The [Android](../.github/workflows/mobile-probe.yml) and
+[iOS](../.github/workflows/ios-probe.yml) workflows build the application
+from the checkout on relevant pushes to `setup/mosaic-flutter` and pull
+requests. Both use read-only repository access. macOS is restricted to a
+public repository. The Android artifact is an unconfigured debug APK.
+Artifacts expire after one day. Neither job receives provider keys. Review
+actual CI results by commit before distributing any binary. The historical
+isolated probe in `tools/mobile_probe/lib` is no longer the build target.
 
-## Firebase and debug signing
+## Connect Google authentication
 
-1. In the [Firebase project settings](https://console.firebase.google.com/project/subtle-sublime-519102-r7/settings/general)
-   select each existing app for `app.elbertdusk.mosaic`. Confirm the project,
-   app IDs and Spark plan. Download the two configuration files into the same
-   private directory outside the checkout. Do not create duplicate apps.
-2. Run `python3 tools/mobile_probe/check_firebase.py /path/to/private-directory`.
-   Both files must match. This checks identity fields only and prints status
-   without payloads. Use the matching Android file in `android/app/` and
-   add the iOS file to the Runner target through Xcode when integrating the
-   real app. Keep both out of version control. Do not provide them to CI.
-3. For this workspace only, the public debug certificate fingerprints are in
+1. In the existing Google Cloud project `subtle-sublime-519102-r7`, verify the
+   OAuth web client, consent screen and development test users. Its authorized
+   redirect URI is `https://axtmeyundmvaunyfxkjt.supabase.co/auth/v1/callback`.
+   Keep the OAuth secret in the Supabase provider configuration.
+2. In Supabase Auth, verify the [Google provider](https://supabase.com/docs/guides/auth/social-login/auth-google)
+   and add exactly `app.elbertdusk.mosaic://auth/callback` to the
+   [redirect allowlist](https://supabase.com/docs/guides/auth/redirect-urls).
+   The app opens the system browser, accepts one PKCE result on that path
+   and stores the verifier and session in platform secure storage.
+3. Create the ignored file `config/dev.json` with string properties
+   `SUPABASE_URL` set to `https://axtmeyundmvaunyfxkjt.supabase.co` and
+   `SUPABASE_PUBLISHABLE_KEY` set to the project's publishable key.
+   Dart defines are recoverable from the binary. Never supply a service
+   role, secret API key, password, private signing key or provider credential.
+   Release mode rejects this development project.
+4. Run `flutter run --dart-define-from-file=config/dev.json`. Test a
+   successful login, cancellation, cold start on the callback, session
+   restoration, onboarding resume and logout on both platforms. Verify
+   access with two different test accounts. Review
+   [App Store Guideline 4.8](https://developer.apple.com/app-store/review/guidelines/#login-services)
+   before publishing Google-only sign-in on iOS.
+
+## Optional development push notifications
+
+1. Open the existing [Firebase project](https://console.firebase.google.com/project/subtle-sublime-519102-r7/settings/general).
+   Confirm the Spark plan and FCM HTTP v1 API status. Select the existing
+   Android and iOS apps with the identifier above. Do not register duplicates.
+2. Use Android Studio's Gradle signing report to verify the SHA-1 and
+   SHA-256 fingerprints of the actual stable debug certificate. Register
+   those under the Android app. Avoid ephemeral CI keys. In this workspace
+   the local development certificate fingerprints were prepared in
    `/workspace/scratch/mobile/android-user/fingerprints.txt`. Keep the
-   keystore private. Verify the fingerprints against the actual signing
-   certificate locally using Android Studio's debug signing report before
-   registering SHA-1 and SHA-256 under the existing Android app. Register
-   only a stable development signing key. Temporary CI keys will change.
-   Download the updated Android configuration after registration.
-4. Confirm the FCM HTTP v1 API is enabled in the same Google Cloud project.
-   Follow the [Flutter FCM setup guide](https://firebase.google.com/docs/cloud-messaging/flutter/client)
-   for runtime integration. On iOS enable Push Notifications and the required
-   background modes in the signed target, then configure APNs in Firebase.
-   Check opt-in and test one real device per platform before claiming delivery.
-5. Validate Google sign-in and the Supabase callback with a development
-   tester. Review [App Store Guideline 4.8](https://developer.apple.com/app-store/review/guidelines/#login-services)
-   before iOS submission.
+   keystore private and verify the build uses it before registration.
+3. Download both updated native files into a private directory and run
+   `python3 tools/mobile_probe/check_firebase.py /path/to/private-directory`.
+   It checks the project and application identities without printing values.
+   Copy `google-services.json` to `android/app/src/debug/` and
+   `GoogleService-Info.plist` to `ios/Runner/`. Both are ignored. Android
+   applies Google Services when the debug file exists. The Xcode build phase
+   verifies and copies the plist for Debug only. Avoid adding the file to
+   the Runner resources by hand. Clean stale build products when removing it.
+4. For a push-enabled iOS device build, verify the Push Notifications
+   capability and background remote notifications. Use a provisioning profile
+   with a development APNs entitlement. Set the single line
+   `MOSAIC_ENTITLEMENTS = Runner/DevelopmentPush.entitlements` inside the
+   ignored file `ios/Flutter/LocalPush.xcconfig`. Configure the APNs key
+   in Firebase. Follow the [FCM client guide](https://firebase.google.com/docs/cloud-messaging/flutter/client).
+   Keep the server sender identity and all APNs keys outside the app.
+5. Run `flutter run --dart-define-from-file=config/dev.json --dart-define=ENABLE_FIREBASE=true`.
+   In Profile, open Notifications and opt in. The app requests permission,
+   checks APNs availability on iOS and binds the device token to the active
+   session via `register_push_device`. Notification data comes from
+   authenticated queries. A foreground push triggers a refresh. Test
+   opt-in, denial, rotation, logout, opt-out and delivery on a real device
+   per platform. Missing Firebase configuration leaves push unavailable.
+
+The sender targets FCM HTTP v1 `message.token`. FlutterFire 17.2.0 marks
+registration token APIs as deprecated. Its replacement `register()` API
+requires explicit native opt-in and returns a Firebase Installation ID.
+Validate sender support, migrate existing device bindings and switch both
+native clients together before enabling registration by installation ID.
+
+## Workspace evidence and limits
+
+The Linux workspace had no Android SDK or Xcode. The official Flutter
+source revision was available. The managed proxy returned HTTP 403 for
+the engine-hosted Dart SDK at `storage.googleapis.com`, preventing local
+Flutter analysis and builds. Hosted evidence belongs to the exact commit
+under test. A prior Android probe built the isolated target only. The
+earlier iOS probe used Xcode 16.4 and encountered a Swift tools version
+mismatch. The application workflow now selects the macOS 26 image.
+
+Temurin 21.0.13+9 and Gradle 9.5.0 matched publisher SHA-256 files.
+The Flutter Gradle plugin compiled with Kotlin DSL 6.5.7. A settings
+fixture resolved AGP 9.3.1 and Kotlin 2.4.20. For this workspace only,
+`source /workspace/scratch/mobile/env.sh` selects the local JDK and
+Gradle settings. Its trust store includes the managed environment CA.
+Do not ship this CA or disable certificate checks.
+
+The published LiveKit Flutter client 2.16.0 depends on `livekit_ffi`
+^0.19.0. The 0.19.0 package and [native archives](https://github.com/livekit/rust-sdks/releases/tag/livekit-ffi/v0.19.0)
+for Android arm64, iOS arm64 and Linux x64 passed HTTPS and SHA-256 checks.
+This checks downloads only. No LiveKit credential was used. Verify rotation
+of the previously exposed LiveKit secret before enabling voice.
+
+Neither Firebase file was present in the checkout. The local Python suite
+uses synthetic fixtures. Live Google login, APNs, FCM delivery, device
+signing and production provisioning require separate verification.

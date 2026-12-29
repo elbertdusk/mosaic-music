@@ -10,7 +10,8 @@ class _VideoSurface extends StatefulWidget {
   State<_VideoSurface> createState() => _VideoSurfaceState();
 }
 
-class _VideoSurfaceState extends State<_VideoSurface> {
+class _VideoSurfaceState extends State<_VideoSurface>
+    with WidgetsBindingObserver {
   late final YoutubePlayerController _controller;
   Timer? _sync;
   int _epoch = 0;
@@ -18,6 +19,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final grant = widget.grant;
     _controller = YoutubePlayerController.fromVideoId(
       videoId: grant.row['media_id'] as String,
@@ -35,28 +37,44 @@ class _VideoSurfaceState extends State<_VideoSurface> {
     );
   }
 
+  bool _suspended = false;
+
+  // A paused app may not schedule a frame. Stop the iframe immediately in
+  // addition to disposing it when the media panel rebuilds.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) return;
+    _suspended = true;
+    _sync?.cancel();
+    ++_epoch;
+    unawaited(_close());
+  }
+
   @override
   void didUpdateWidget(_VideoSurface old) {
     super.didUpdateWidget(old);
-    if (old.grant != widget.grant || old.follow != widget.follow)
+    if (old.grant != widget.grant || old.follow != widget.follow) {
       unawaited(_align(true));
+    }
   }
 
   Future<void> _align(bool explicit) async {
-    if (!widget.follow) return;
+    if (_suspended || !widget.follow) return;
     final epoch = ++_epoch;
     try {
       final grant = widget.grant;
       // A local pause stays paused until the user chooses to resync or a
       // fresh server command arrives. Never resume on a lifecycle event.
-      if (!explicit && _controller.value.playerState != PlayerState.playing)
+      if (!explicit && _controller.value.playerState != PlayerState.playing) {
         return;
+      }
       final current = await _controller.currentTime.timeout(
         const Duration(seconds: 3),
       );
       if (!mounted || epoch != _epoch || !widget.follow) return;
-      if (!grant.playing || grant.position >= grant.duration)
+      if (!grant.playing || grant.position >= grant.duration) {
         await _controller.pauseVideo();
+      }
       if (!mounted || epoch != _epoch || !widget.follow) return;
       final seconds = grant.position.inMilliseconds / 1000;
       if (grant.position < grant.duration &&
@@ -76,9 +94,10 @@ class _VideoSurfaceState extends State<_VideoSurface> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     ++_epoch;
     _sync?.cancel();
-    unawaited(_close());
+    if (!_suspended) unawaited(_close());
     super.dispose();
   }
 
@@ -89,11 +108,13 @@ class _VideoSurfaceState extends State<_VideoSurface> {
   }
 
   @override
-  Widget build(BuildContext context) => YoutubePlayer(
-    controller: _controller,
-    aspectRatio: 16 / 9,
-    autoFullScreen: false,
-    enableFullScreenOnVerticalDrag: false,
-    keepAlive: false,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) => YoutubePlayer(
+      controller: _controller,
+      aspectRatio: box.maxWidth / box.maxHeight,
+      autoFullScreen: false,
+      enableFullScreenOnVerticalDrag: false,
+      keepAlive: false,
+    ),
   );
 }

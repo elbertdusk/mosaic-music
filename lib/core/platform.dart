@@ -12,7 +12,13 @@ const _url = String.fromEnvironment('SUPABASE_URL');
 const _key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 const _callback = 'app.elbertdusk.mosaic://auth/callback';
 const _firebaseEnabled = bool.fromEnvironment('ENABLE_FIREBASE');
-const _storage = FlutterSecureStorage();
+// Keep PKCE and the session on this device. Allow token renewal while a
+// permitted audio session continues after the device locks.
+const _storage = FlutterSecureStorage(
+  iOptions: IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  ),
+);
 
 /// Keep the session and the one-time PKCE verifier out of shared preferences.
 class _AuthVault extends LocalStorage implements GotrueAsyncStorage {
@@ -161,6 +167,9 @@ Future<void> _register(String id, String token) async {
   );
 }
 
+// The worker sends to FCM HTTP v1 message.token. Moving to the SDK's
+// register()/onRegistered API changes the identifier to a Firebase
+// Installation ID and requires a coordinated native and sender migration.
 Future<bool> _subscribe(String id) async {
   final messaging = _messaging;
   if (messaging == null) return false;

@@ -28,7 +28,9 @@ class RoomSettings extends StatelessWidget {
       length: 10,
       hint: optional ? 'Blank for no limit' : 'Limit',
     );
-    if (input == null || !context.mounted) return;
+    if (input == null || !context.mounted) {
+      return;
+    }
     final n = int.tryParse(input);
     if (!(optional && input.isEmpty) &&
         (n == null || n < (zero ? 0 : 1) || n > (max ?? 2147483647))) {
@@ -51,6 +53,72 @@ class RoomSettings extends StatelessWidget {
     });
   }
 
+  Future<void> history(BuildContext context) async {
+    await attempt(context, () async {
+      final rows = await room.client
+          .from('moderation_actions')
+          .select(
+            'target_id,actor_id,action,reason,created_at,expires_at,revoked_at',
+          )
+          .eq('room_id', room.id)
+          .order('created_at', ascending: false)
+          .limit(100);
+      if (!context.mounted || !room.owner) {
+        return;
+      }
+      String when(String date) =>
+          DateTime.parse(date).toLocal().toString().substring(0, 16);
+      String who(String? id) {
+        if (id == null) {
+          return 'Moderator';
+        }
+        final name = room.name(id);
+        return name == 'Room member' ? 'Member ${id.substring(0, 4)}' : name;
+      }
+
+      String summary(RoomData row) {
+        final expires = row['expires_at'];
+        final revoked = row['revoked_at'];
+        final status = revoked != null
+            ? ' · Revoked ${when(revoked)}'
+            : expires == null
+            ? ''
+            : ' · Until ${when(expires)}';
+        return "${when(row['created_at'])} · ${who(row['actor_id'])}$status";
+      }
+
+      await Navigator.of(context).push(
+        CupertinoPageRoute<void>(
+          builder: (_) => CupertinoPageScaffold(
+            backgroundColor: ink,
+            navigationBar: const CupertinoNavigationBar(
+              middle: Text('Moderation history'),
+            ),
+            child: SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(22),
+                children: [
+                  if (rows.isEmpty) const Empty('No moderation actions yet.'),
+                  if (rows.length == 100)
+                    const Text(
+                      'Showing the latest 100 actions.',
+                      style: caption,
+                    ),
+                  for (final row in rows) ...[
+                    Section("${who(row['target_id'])} · ${row['action']}"),
+                    Text(summary(row), style: caption),
+                    const SizedBox(height: 6),
+                    Text(row['reason'], style: bodyText),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
   Future<void> notifications(BuildContext context) async {
     final mode = await choose(context, 'Room notifications', [
       'All activity',
@@ -59,7 +127,9 @@ class RoomSettings extends StatelessWidget {
       'Mute for one day',
       'Mute indefinitely',
     ]);
-    if (mode == null || !context.mounted) return;
+    if (mode == null || !context.mounted) {
+      return;
+    }
     final duration = switch (mode) {
       'Mute for one hour' => const Duration(hours: 1),
       'Mute for one day' => const Duration(days: 1),
@@ -101,8 +171,9 @@ class RoomSettings extends StatelessWidget {
       child: ListenableBuilder(
         listenable: room,
         builder: (context, _) {
-          if (!room.connected)
+          if (!room.connected) {
             return const Empty('Room settings are unavailable.');
+          }
           final cfg = room.settings;
           final muted = DateTime.tryParse(
             room.notifications['muted_until'] ?? '',
@@ -156,8 +227,11 @@ class RoomSettings extends StatelessWidget {
                           'Room name',
                           initial: room.title,
                         );
-                        if (title == null || title.isEmpty || !context.mounted)
+                        if (title == null ||
+                            title.isEmpty ||
+                            !context.mounted) {
                           return;
+                        }
                         await attempt(context, () async {
                           await room.client
                               .from('rooms')
@@ -187,7 +261,9 @@ class RoomSettings extends StatelessWidget {
                     : 'Share this ID to let people find your room.',
                 onTap: () async {
                   await Clipboard.setData(ClipboardData(text: room.id));
-                  if (context.mounted) await notice(context, 'Room ID copied.');
+                  if (context.mounted) {
+                    await notice(context, 'Room ID copied.');
+                  }
                 },
               ),
               if (room.owner) ...[
@@ -202,6 +278,7 @@ class RoomSettings extends StatelessWidget {
                     '${role[0].toUpperCase()}${role.substring(1)} permissions',
                     onTap: () => _openPermissions(context, room, role: role),
                   ),
+                LineItem('Moderation history', onTap: () => history(context)),
                 const Section('Voice'),
                 LineItem(
                   'Voice mode',
@@ -211,13 +288,14 @@ class RoomSettings extends StatelessWidget {
                       'Open voice',
                       'Stage',
                     ]);
-                    if (selected != null && context.mounted)
+                    if (selected != null && context.mounted) {
                       await attempt(
                         context,
                         () => room.changeSettings({
                           'voice_mode': selected == 'Stage' ? 'stage' : 'open',
                         }),
                       );
+                    }
                   },
                 ),
                 number('max_speakers', 'Maximum speakers', optional: true),
@@ -270,7 +348,9 @@ class RoomSettings extends StatelessWidget {
                       length: 2000,
                       hint: 'Separate words with commas',
                     );
-                    if (entry == null || !context.mounted) return;
+                    if (entry == null || !context.mounted) {
+                      return;
+                    }
                     final words = entry
                         .split(',')
                         .map((w) => w.trim())
@@ -313,7 +393,9 @@ Future<void> _report(
     hint: 'What happened?',
     length: 500,
   );
-  if (reason == null || reason.isEmpty || !context.mounted) return;
+  if (reason == null || reason.isEmpty || !context.mounted) {
+    return;
+  }
   await attempt(context, () async {
     await room.client.from('reports').insert({
       'reporter_id': room.uid,
@@ -321,7 +403,9 @@ Future<void> _report(
       'target_type': type,
       'reason': reason,
     });
-    if (context.mounted) await notice(context, 'Report received.');
+    if (context.mounted) {
+      await notice(context, 'Report received.');
+    }
   });
 }
 
@@ -339,7 +423,9 @@ class RoomPeople extends StatelessWidget {
                 !room.people.any((m) => m['user_id'] == p['id']),
           )
           .toList();
-      if (!context.mounted) return;
+      if (!context.mounted) {
+        return;
+      }
       if (result.isEmpty) {
         await notice(
           context,
@@ -350,17 +436,20 @@ class RoomPeople extends StatelessWidget {
       final who = await choose(context, 'Invite a friend', [
         for (final person in result) '@${person['username']}',
       ]);
-      if (who == null || !context.mounted) return;
+      if (who == null || !context.mounted) {
+        return;
+      }
       final match = result.firstWhere((p) => '@${p['username']}' == who);
       await room.client.rpc(
         'invite_to_room',
         params: {'p_room': room.id, 'p_recipient': match['id']},
       );
-      if (context.mounted)
+      if (context.mounted) {
         await notice(
           context,
           'Invitation sent to $who. Invitations last one day.',
         );
+      }
     });
   }
 
@@ -391,7 +480,9 @@ class RoomPeople extends StatelessWidget {
       actions,
       destructive: {'Kick', 'Ban', 'Report', 'Block'},
     );
-    if (action == null || !context.mounted) return;
+    if (action == null || !context.mounted) {
+      return;
+    }
     await attempt(context, () async {
       switch (action) {
         case 'Change role':
@@ -400,10 +491,17 @@ class RoomPeople extends StatelessWidget {
             'Member',
             'Guest',
           ]);
-          if (next == null || !context.mounted) return;
-          if (next == 'Admin' &&
-              !await confirm(context, 'Grant admin rights to $name?', 'Grant'))
+          if (next == null || !context.mounted) {
             return;
+          }
+          if (next == 'Admin' &&
+              !await confirm(
+                context,
+                'Grant admin rights to $name?',
+                'Grant',
+              )) {
+            return;
+          }
           await room.client
               .from('room_members')
               .update({'role': next.toLowerCase()})
@@ -430,8 +528,9 @@ class RoomPeople extends StatelessWidget {
             context,
             'Block $name? Your friendship will end.',
             'Block',
-          ))
+          )) {
             return;
+          }
           await room.client.from('blocked_users').insert({
             'blocker_id': room.uid,
             'blocked_id': id,
@@ -443,8 +542,12 @@ class RoomPeople extends StatelessWidget {
             hint: 'Reason for moderation',
             length: 500,
           );
-          if (reason == null || reason.isEmpty || !context.mounted) return;
-          if (!await confirm(context, '$action · $name?', action)) return;
+          if (reason == null || reason.isEmpty || !context.mounted) {
+            return;
+          }
+          if (!await confirm(context, '$action · $name?', action)) {
+            return;
+          }
           final op = action.startsWith('Time')
               ? 'timeout'
               : action.startsWith('Mute')
@@ -558,7 +661,9 @@ class _PermissionState extends State<_Permissions> {
 
   Future<void> change(String key, String title) async {
     final result = await choose(context, title, ['Allow', 'Deny', 'Inherit']);
-    if (result == null || !mounted) return;
+    if (result == null || !mounted) {
+      return;
+    }
     await attempt(context, () async {
       await room.client.rpc(
         'set_room_override',
@@ -571,7 +676,9 @@ class _PermissionState extends State<_Permissions> {
         },
       );
       await room.refresh();
-      if (mounted) setState(() => future = load());
+      if (mounted) {
+        setState(() => future = load());
+      }
     });
   }
 
@@ -585,13 +692,15 @@ class _PermissionState extends State<_Permissions> {
       child: FutureBuilder<Map<String, bool>>(
         future: future,
         builder: (context, snap) {
-          if (snap.hasError)
+          if (snap.hasError) {
             return Empty(
               'Could not load permissions.',
               action: () => setState(() => future = load()),
             );
-          if (!snap.hasData)
+          }
+          if (!snap.hasData) {
             return const Center(child: CupertinoActivityIndicator());
+          }
           return ListView(
             padding: const EdgeInsets.all(22),
             children: [

@@ -10,12 +10,22 @@ import '../../core/design.dart';
 import '../discovery/directory.dart';
 
 final requestsProvider = FutureProvider.autoDispose<List<RowData>>(
-  (ref) async => db
-      .from('message_requests')
-      .select()
-      .eq('recipient_id', me)
-      .eq('status', 'pending'),
+  (ref) async => rows(await db.rpc('pending_requests')),
 );
+final activityProvider = FutureProvider.autoDispose<List<RowData>>(
+  (ref) async => rows(await db.rpc('friend_activity')),
+);
+
+String activityLine(RowData peer, List<RowData> activity) {
+  final current = activity.where((a) => a['id'] == peer['id']).firstOrNull;
+  if (current?['listening'] != null)
+    return 'Listening to ${current!['listening']}';
+  if (current?['room_title'] != null) return 'In ${current!['room_title']}';
+  if (current?['online'] == true) return 'Online';
+  if (current?['last_seen'] != null)
+    return 'Last seen ${DateFormat.MMMd().add_Hm().format(DateTime.parse(current!['last_seen']).toLocal())}';
+  return '@${peer['username']}';
+}
 
 Future<String?> menu(
   BuildContext context,
@@ -142,6 +152,7 @@ class _MessagesState extends ConsumerState<MessagesTab> {
   @override
   Widget build(BuildContext context) {
     final people = ref.watch(contactsProvider);
+    final activity = ref.watch(activityProvider).asData?.value ?? <RowData>[];
     final list = (people.asData?.value ?? [])
         .where(
           (p) => '${p['username']} ${p['display_name']}'.toLowerCase().contains(
@@ -174,7 +185,7 @@ class _MessagesState extends ConsumerState<MessagesTab> {
         for (final req in requests)
           LineItem(
             'Conversation request',
-            detail: 'A new contact wants to chat.',
+            detail: '@${req["username"]} wants to chat.',
             onTap: () async {
               final op = await menu(context, {
                 'accepted': 'Accept',
@@ -200,7 +211,7 @@ class _MessagesState extends ConsumerState<MessagesTab> {
             detail: switch (p['relation']) {
               'sent' => 'Friend request sent',
               'received' => 'Wants to be friends',
-              _ => '@${p['username']}',
+              _ => activityLine(p, activity),
             },
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

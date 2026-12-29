@@ -5,6 +5,7 @@ import '../../core/brand.dart';
 import '../../core/data.dart';
 import '../../core/design.dart';
 import '../../core/session.dart';
+import '../../core/local.dart';
 
 EdgeInsets pageInsets(BuildContext context) =>
     EdgeInsets.fromLTRB(22, MediaQuery.paddingOf(context).top + 84, 22, 180);
@@ -48,6 +49,18 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
   Widget build(BuildContext context) {
     final data = ref.watch(directoryProvider);
     final explore = widget.explore;
+    final saved =
+        ref.watch(savedRooms(widget.account.id)).asData?.value ?? <String>{};
+    Widget line(RowData r) => RoomLine(
+      r,
+      saved: saved.contains(r['id']),
+      onPin: () => attempt(context, () async {
+        await ref
+            .read(localChoices)
+            .setSaved(widget.account.id, r['id'], !saved.contains(r['id']));
+        if (mounted) ref.invalidate(savedRooms(widget.account.id));
+      }),
+    );
     final all = data.asData?.value ?? [];
     final filtered = all
         .where(
@@ -58,7 +71,10 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                   mode == 2 && r['member'] == true),
         )
         .toList();
-    final yours = all.where((r) => r['member'] == true).toList();
+    final yours = [
+      ...all.where((r) => saved.contains(r['id'])),
+      ...all.where((r) => r['member'] == true && !saved.contains(r['id'])),
+    ];
     final live = all.where((r) => r['session_id'] != null).toList();
     final pick = live.firstOrNull ?? yours.firstOrNull;
     final hour = DateTime.now().hour;
@@ -75,7 +91,8 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
       slivers: [
         CupertinoSliverRefreshControl(
           onRefresh: () async {
-            await ref.refresh(directoryProvider.future);
+            ref.invalidate(directoryProvider);
+            await ref.read(directoryProvider.future);
           },
         ),
         SliverPadding(
@@ -113,7 +130,7 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                   onValueChanged: (v) => setState(() => mode = v ?? 0),
                 ),
                 const SizedBox(height: 16),
-                for (final room in filtered) RoomLine(room),
+                for (final room in filtered) line(room),
                 if (data.hasValue && filtered.isEmpty)
                   Empty(
                     query.isEmpty
@@ -162,12 +179,12 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                   action: 'See all',
                   onTap: () => widget.openTab(1),
                 ),
-                for (final room in yours.take(6)) RoomLine(room),
+                for (final room in yours.take(6)) line(room),
                 if (data.hasValue && yours.isEmpty)
                   const Empty('Rooms you join will appear here.'),
                 if (live.length > 1) ...[
                   const Section('Live now'),
-                  for (final room in live.skip(1).take(4)) RoomLine(room),
+                  for (final room in live.skip(1).take(4)) line(room),
                 ],
               ],
               if (data.isLoading)
@@ -286,7 +303,14 @@ class _Spotlight extends StatelessWidget {
 }
 
 class RoomLine extends StatelessWidget {
-  const RoomLine(this.room, {super.key});
+  const RoomLine(
+    this.room, {
+    super.key,
+    required this.saved,
+    required this.onPin,
+  });
+  final bool saved;
+  final VoidCallback onPin;
   final RowData room;
   @override
   Widget build(BuildContext context) => LineItem(
@@ -299,6 +323,16 @@ class RoomLine extends StatelessWidget {
       child: CustomPaint(
         painter: Atmosphere(room['id'].hashCode),
         size: const Size.square(58),
+      ),
+    ),
+    trailing: CupertinoButton(
+      onPressed: onPin,
+      padding: EdgeInsets.zero,
+      child: Icon(
+        saved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark,
+        semanticLabel: saved ? 'Remove bookmark' : 'Bookmark room',
+        color: saved ? cyan : dim,
+        size: 20,
       ),
     ),
     onTap: () => openRoom(context, room['id']),

@@ -47,7 +47,9 @@ class RoomController extends ChangeNotifier {
           },
         )
         .subscribe((status, error) {
-          if (status == RealtimeSubscribeStatus.subscribed) _request('all');
+          if (status == RealtimeSubscribeStatus.subscribed) {
+            _request('all');
+          }
         });
     _fallback = Timer.periodic(
       const Duration(seconds: 35),
@@ -90,7 +92,9 @@ class RoomController extends ChangeNotifier {
             'Room member';
 
   void _request(String scope) {
-    if (_closed) return;
+    if (_closed) {
+      return;
+    }
     _pending.add(scope);
     _debounce ??= Timer(const Duration(milliseconds: 180), () {
       _debounce = null;
@@ -99,7 +103,9 @@ class RoomController extends ChangeNotifier {
   }
 
   Future<void> refresh([String scope = 'all']) {
-    if (_closed) return Future.value();
+    if (_closed) {
+      return Future.value();
+    }
     _pending.add(scope);
     return _loading ??= _drain().whenComplete(() => _loading = null);
   }
@@ -116,16 +122,21 @@ class RoomController extends ChangeNotifier {
           lobby =
               await client.rpc('get_room_lobby', params: {'p_room': id})
                   as RoomData?;
-          if (_closed) return;
+          if (_closed) {
+            return;
+          }
           final previous = activeRoom.value;
           if (previous?.id == id &&
-              (!joined || sessionId != previous?.sessionId)) {
+              (!joined ||
+                  lobby?['restricted'] == true ||
+                  sessionId != previous?.sessionId)) {
             activeRoom.value = null;
             unawaited(
               MediaCoordinator.instance.endSession(previous!.sessionId),
             );
           }
           if (joined &&
+              lobby?['restricted'] != true &&
               sessionId != null &&
               (previous == null || previous.id == id)) {
             activeRoom.value = (id: id, title: title, sessionId: sessionId!);
@@ -137,8 +148,11 @@ class RoomController extends ChangeNotifier {
           files = [];
           presentations = [];
           settings = {};
+          notifications = {};
         } else {
-          if (!wasConnected || !initialized) scopes.add('all');
+          if (!wasConnected || !initialized) {
+            scopes.add('all');
+          }
           await Future.wait<void>([
             if (wants('people') || wants('settings')) _roster(),
             if (wants('settings')) _settings(),
@@ -152,7 +166,9 @@ class RoomController extends ChangeNotifier {
         warning = friendly(error);
       }
       initialized = true;
-      if (!_closed) notifyListeners();
+      if (!_closed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -207,7 +223,9 @@ class RoomController extends ChangeNotifier {
   }
 
   Future<void> enter() async {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     busy = true;
     notifyListeners();
     try {
@@ -221,12 +239,15 @@ class RoomController extends ChangeNotifier {
         action,
         params: {'p_room': id, if (joined) 'p_session': session},
       );
-      if (result is String)
+      if (result is String) {
         activeRoom.value = (id: id, title: title, sessionId: result);
+      }
       await refresh();
     } finally {
       busy = false;
-      if (!_closed) notifyListeners();
+      if (!_closed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -235,7 +256,9 @@ class RoomController extends ChangeNotifier {
       'leave_room_session',
       params: {'p_room': room.id, 'p_session': room.sessionId},
     );
-    if (activeRoom.value?.sessionId == room.sessionId) activeRoom.value = null;
+    if (activeRoom.value?.sessionId == room.sessionId) {
+      activeRoom.value = null;
+    }
     await MediaCoordinator.instance.endSession(room.sessionId);
   }
 

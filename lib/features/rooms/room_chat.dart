@@ -20,21 +20,69 @@ class _RoomChatState extends State<RoomChat> {
   String query = '';
   RoomData? reply, edit;
   DateTime? lastTyping;
-  late final Timer ticker;
+  Timer? ticker;
   @override
   void initState() {
     super.initState();
-    ticker = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (mounted &&
-          (room.people.any((p) => p['typing_until'] != null) ||
-              room.messages.any((m) => m['expires_at'] != null)))
-        setState(() {});
-    });
+    room.addListener(_syncExpiry);
+    _syncExpiry();
+  }
+
+  RoomData? current(RoomData? item) {
+    if (item == null) {
+      return null;
+    }
+    return room.messages
+        .where(
+          (m) =>
+              m['id'] == item['id'] &&
+              m['removed_at'] == null &&
+              (m['expires_at'] == null || future(m['expires_at'])),
+        )
+        .firstOrNull;
+  }
+
+  // Never retain a quote or an edit buffer for a deleted or expired message.
+  // Schedule just the next visual change, even in an idle room.
+  void _syncExpiry() {
+    ticker?.cancel();
+    final pending = current(edit);
+    if (edit != null && pending == null) {
+      draft.clear();
+    }
+    edit = pending;
+    reply = current(reply);
+    final now = DateTime.now();
+    DateTime? next;
+    void check(String? time) {
+      if (time == null) {
+        return;
+      }
+      final date = DateTime.parse(time);
+      if (date.isAfter(now) && (next == null || date.isBefore(next!))) {
+        next = date;
+      }
+    }
+
+    for (final person in room.people) {
+      check(person['typing_until']);
+    }
+    for (final row in room.messages) {
+      check(row['expires_at']);
+    }
+    if (next != null) {
+      ticker = Timer(next!.difference(now), () {
+        if (mounted) {
+          setState(_syncExpiry);
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
-    ticker.cancel();
+    room.removeListener(_syncExpiry);
+    ticker?.cancel();
     draft.dispose();
     focus.dispose();
     super.dispose();
@@ -44,7 +92,9 @@ class _RoomChatState extends State<RoomChat> {
       value != null && DateTime.parse(value).isAfter(DateTime.now());
   Future<void> send() async {
     final text = draft.text.trim();
-    if (text.isEmpty || sending) return;
+    if (text.isEmpty || sending) {
+      return;
+    }
     setState(() => sending = true);
     await attempt(context, () async {
       if (edit != null) {
@@ -58,25 +108,36 @@ class _RoomChatState extends State<RoomChat> {
         edit = null;
       }
     });
-    if (mounted) setState(() => sending = false);
+    if (mounted) {
+      setState(() => sending = false);
+    }
   }
 
-  Future<void> menu(RoomData m) async {
-    if (m['removed_at'] != null) return;
-    final mine = m['sender_id'] == room.uid;
+  Future<void> menu(RoomData message) async {
+    if (message['removed_at'] != null) {
+      return;
+    }
+    final mine = message['sender_id'] == room.uid;
     final action = await choose(
       context,
-      room.name(m['sender_id']),
+      room.name(message['sender_id']),
       [
         if (room.can('chat')) ...['Reply', 'React', if (mine) 'Edit'],
         'Copy',
-        if (room.can('edit_room')) m['pinned_at'] == null ? 'Pin' : 'Unpin',
+        if (room.can('edit_room'))
+          message['pinned_at'] == null ? 'Pin' : 'Unpin',
         if (!mine) 'Report',
         if (mine || room.can('kick')) 'Remove',
       ],
       destructive: {'Remove', 'Report'},
     );
-    if (!mounted || action == null) return;
+    if (!mounted || action == null) {
+      return;
+    }
+    final m = current(message);
+    if (m == null) {
+      return;
+    }
     await attempt(context, () async {
       switch (action) {
         case 'Reply':
@@ -84,7 +145,9 @@ class _RoomChatState extends State<RoomChat> {
           setState(() {
             reply = action == 'Reply' ? m : null;
             edit = action == 'Edit' ? m : null;
-            if (edit != null) draft.text = m['body'];
+            if (edit != null) {
+              draft.text = m['body'];
+            }
             search = false;
             query = '';
           });
@@ -100,14 +163,17 @@ class _RoomChatState extends State<RoomChat> {
             '👍',
             '😮',
           ]);
-          if (value != null) await room.messageAction(m['id'], 'react', value);
+          if (value != null) {
+            await room.messageAction(m['id'], 'react', value);
+          }
         case 'Remove':
           if (await confirm(
             context,
             'Remove this message for everyone?',
             'Remove',
-          ))
+          )) {
             await room.messageAction(m['id'], 'remove');
+          }
         case 'Report':
           final reason = await roomPrompt(
             context,
@@ -122,7 +188,9 @@ class _RoomChatState extends State<RoomChat> {
               'reporter_id': room.uid,
               'reason': reason,
             });
-            if (mounted) await notice(context, 'Report received.');
+            if (mounted) {
+              await notice(context, 'Report received.');
+            }
           }
         default:
           await room.messageAction(m['id'], action.toLowerCase());
@@ -213,7 +281,7 @@ class _RoomChatState extends State<RoomChat> {
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
                   itemCount: rows.length + 1,
                   itemBuilder: (context, index) {
-                    if (index == rows.length)
+                    if (index == rows.length) {
                       return room.messages.length >= room.messageLimit &&
                               room.messageLimit < 1000
                           ? CupertinoButton(
@@ -226,6 +294,7 @@ class _RoomChatState extends State<RoomChat> {
                               child: const Text('Earlier messages'),
                             )
                           : const SizedBox();
+                    }
                     final m = rows[index];
                     final mine = m['sender_id'] == room.uid;
                     final removed = m['removed_at'] != null;
@@ -325,7 +394,9 @@ class _RoomChatState extends State<RoomChat> {
                 ),
                 CupertinoButton(
                   onPressed: () => setState(() {
-                    if (edit != null) draft.clear();
+                    if (edit != null) {
+                      draft.clear();
+                    }
                     reply = null;
                     edit = null;
                   }),

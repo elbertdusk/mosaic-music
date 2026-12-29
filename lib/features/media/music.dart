@@ -1,7 +1,8 @@
 part of 'room_media.dart';
 
 class _BackgroundMusic extends BaseAudioHandler {
-  _BackgroundMusic() {
+  _BackgroundMusic(this.onStop) {
+    player.errorStream.listen((_) => unawaited(stop()));
     player.playbackEventStream.listen(
       (_) => _broadcast(),
       onError: (_) => unawaited(stop()),
@@ -9,6 +10,7 @@ class _BackgroundMusic extends BaseAudioHandler {
     player.playingStream.listen((_) => _broadcast());
   }
 
+  final Future<void> Function() onStop;
   final player = AudioPlayer();
   ListenGrant? current;
   Timer? _expiry;
@@ -48,7 +50,7 @@ class _BackgroundMusic extends BaseAudioHandler {
     _expiry?.cancel();
     _expiry = Timer(grant.remainingRights, () => unawaited(stop()));
     if (changed) {
-      if (MediaCoordinator.instance.voice.room == null) {
+      if (MediaCoordinator.instance._voice.room == null) {
         final session = await AudioSession.instance;
         await session.configure(const AudioSessionConfiguration.music());
       }
@@ -88,8 +90,9 @@ class _BackgroundMusic extends BaseAudioHandler {
     if (grant == null ||
         !grant.playing ||
         grant.remainingRights <= Duration.zero ||
-        grant.position >= grant.duration)
+        grant.position >= grant.duration) {
       return;
+    }
     if (!player.playing) {
       try {
         await player.seek(grant.position);
@@ -104,7 +107,9 @@ class _BackgroundMusic extends BaseAudioHandler {
   Future<void> pause() => player.pause();
 
   @override
-  Future<void> stop() async {
+  Future<void> stop() => onStop();
+
+  Future<void> release() async {
     current = null;
     _expiry?.cancel();
     await player.stop();
@@ -128,7 +133,7 @@ class _Music extends ChangeNotifier {
   Future<void> _prepare() async {
     try {
       handler = await AudioService.init(
-        builder: _BackgroundMusic.new,
+        builder: () => _BackgroundMusic(leave),
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'app.elbertdusk.mosaic.playback',
           androidNotificationChannelName: 'Mosaic music',
@@ -162,8 +167,9 @@ class _Music extends ChangeNotifier {
         unawaited(leave());
         return;
       }
-      if (_item != item['id'] || _revision != item['revision'])
+      if (_item != item['id'] || _revision != item['revision']) {
         unawaited(_sync(item, gateway));
+      }
     }, onError: (_) => unawaited(leave()));
     _check = Timer.periodic(
       const Duration(seconds: 30),
@@ -178,14 +184,16 @@ class _Music extends ChangeNotifier {
       final fresh = await gateway.listen(item);
       if (version != _version ||
           _revision != item['revision'] ||
-          _item != item['id'])
+          _item != item['id']) {
         return;
+      }
       if (handler!.player.playing) await handler!.follow(fresh);
     } catch (_) {
       if (version == _version &&
           _revision == item['revision'] &&
-          _item == item['id'])
+          _item == item['id']) {
         await leave();
+      }
     }
   }
 
@@ -221,9 +229,11 @@ class _Music extends ChangeNotifier {
     _item = null;
     _revision = null;
     try {
-      await handler?.stop();
+      await handler?.release();
     } catch (_) {}
-    await old?.cancel();
+    try {
+      await old?.cancel();
+    } catch (_) {}
     notifyListeners();
   }
 }
