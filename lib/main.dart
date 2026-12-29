@@ -28,8 +28,9 @@ Future<void> main() async {
     /* Show a safe configuration error in the welcome screen. */
   }
   runApp(ProviderScope(child: MosaicApp(client: client)));
-  if (client != null)
+  if (client != null) {
     unawaited(MediaCoordinator.instance.initialize().catchError((Object _) {}));
+  }
 }
 
 class MosaicApp extends StatefulWidget {
@@ -40,18 +41,23 @@ class MosaicApp extends StatefulWidget {
 }
 
 class _MosaicAppState extends State<MosaicApp> {
-  late final returning = widget.client?.auth.currentSession != null;
+  late SupabaseClient? connection = widget.client;
+  late final returning = connection?.auth.currentSession != null;
   late final router = GoRouter(
     initialLocation: '/',
     overridePlatformDefaultLocation: true,
     redirect: (_, state) =>
-        state.uri.path != '/' && widget.client?.auth.currentUser == null
+        state.uri.path != '/' && connection?.auth.currentUser == null
         ? '/'
         : null,
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, _) => _Gate(client: widget.client, returning: returning),
+        builder: (_, _) => _Gate(
+          client: connection,
+          returning: returning,
+          onConnect: (value) => connection = value,
+        ),
       ),
       GoRoute(path: '/notifications', builder: (_, _) => const AlertsScreen()),
       GoRoute(
@@ -97,7 +103,12 @@ class _MosaicAppState extends State<MosaicApp> {
 }
 
 class _Gate extends ConsumerStatefulWidget {
-  const _Gate({required this.client, required this.returning});
+  const _Gate({
+    required this.client,
+    required this.returning,
+    required this.onConnect,
+  });
+  final ValueChanged<SupabaseClient> onConnect;
   final SupabaseClient? client;
   final bool returning;
   @override
@@ -113,12 +124,16 @@ class _GateState extends ConsumerState<_Gate> {
   @override
   void initState() {
     super.initState();
-    uid = widget.client?.auth.currentUser?.id;
+    if (widget.client != null) bind(widget.client!);
+  }
+
+  void bind(SupabaseClient client) {
+    uid = client.auth.currentUser?.id;
     if (uid != null) {
       waiting = true;
       unawaited(reload());
     }
-    sub = widget.client?.auth.onAuthStateChange.listen(
+    sub = client.auth.onAuthStateChange.listen(
       (state) {
         if (!mounted || state.session?.user.id == uid) return;
         uid = state.session?.user.id;
@@ -144,10 +159,11 @@ class _GateState extends ConsumerState<_Gate> {
         }
       },
       onError: (Object _) {
-        if (mounted)
+        if (mounted) {
           unawaited(
             notice(context, 'Sign-in could not finish. Please try again.'),
           );
+        }
       },
     );
   }
@@ -156,18 +172,20 @@ class _GateState extends ConsumerState<_Gate> {
     final ticket = ++generation;
     try {
       final loaded = await Account.load();
-      if (mounted && ticket == generation)
+      if (mounted && ticket == generation) {
         setState(() {
           account = loaded;
           failed = false;
           waiting = false;
         });
+      }
     } catch (_) {
-      if (mounted && ticket == generation)
+      if (mounted && ticket == generation) {
         setState(() {
           waiting = false;
           failed = true;
         });
+      }
     }
   }
 
@@ -200,7 +218,20 @@ class _GateState extends ConsumerState<_Gate> {
         : failed
         ? Center(child: Empty('We couldn’t load your account.', action: reload))
         : uid == null
-        ? Welcome(ready: widget.client != null)
+        ? Welcome(
+            ready: sub != null,
+            onConnect: (client) {
+              if (!mounted) return;
+              widget.onConnect(client);
+              bind(client);
+              setState(() {});
+              unawaited(
+                MediaCoordinator.instance.initialize().catchError(
+                  (Object _) {},
+                ),
+              );
+            },
+          )
         : a == null
         ? Onboarding(key: ValueKey(uid), onFinish: reload)
         : HomeShell(
@@ -327,8 +358,9 @@ class _HomeState extends ConsumerState<HomeShell> {
                         n.metrics.axis == Axis.vertical &&
                         index == i) {
                       final next = n.metrics.pixels.clamp(0.0, 90.0);
-                      if ((offsets[i] - next).abs() > 1)
+                      if ((offsets[i] - next).abs() > 1) {
                         setState(() => offsets[i] = next);
+                      }
                     }
                     return false;
                   },

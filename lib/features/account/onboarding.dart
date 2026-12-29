@@ -1,3 +1,4 @@
+import 'dart:typed_data' show BytesBuilder;
 import 'dart:async';
 import 'dart:convert';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -11,51 +12,152 @@ import '../../core/data.dart';
 import '../../core/design.dart';
 import '../../core/platform.dart';
 
+class _SetupDialog extends StatefulWidget {
+  const _SetupDialog();
+  @override
+  State<_SetupDialog> createState() => _SetupState();
+}
+
+class _SetupState extends State<_SetupDialog> {
+  final keyField = TextEditingController();
+  bool busy = false, failed = false;
+  @override
+  void dispose() {
+    keyField.dispose();
+    super.dispose();
+  }
+
+  Future<void> connect() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      final client = await connectDevelopment(keyField.text.trim());
+      if (mounted) Navigator.pop(context, client);
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          busy = false;
+          failed = true;
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !busy,
+    child: CupertinoAlertDialog(
+      title: const Text('Connect to mosaic-dev'),
+      content: Column(
+        children: [
+          const SizedBox(height: 12),
+          const Text(
+            'Enter the Supabase publishable key for this debug build. It stays in secure storage on this device. Never enter a secret key.',
+          ),
+          const SizedBox(height: 12),
+          CupertinoTextField(
+            controller: keyField,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            enabled: !busy,
+            placeholder: 'Publishable key',
+            onSubmitted: (_) => connect(),
+          ),
+          if (failed)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text(
+                'Check your connection, publishable key and Google-only sign-in settings.',
+                style: TextStyle(color: coral),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        CupertinoDialogAction(
+          onPressed: busy ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        CupertinoDialogAction(
+          onPressed: busy ? null : connect,
+          isDefaultAction: true,
+          child: busy
+              ? const CupertinoActivityIndicator()
+              : const Text('Connect'),
+        ),
+      ],
+    ),
+  );
+}
+
 class Welcome extends StatelessWidget {
-  const Welcome({super.key, required this.ready});
+  const Welcome({super.key, required this.ready, required this.onConnect});
+  final ValueChanged<SupabaseClient> onConnect;
   final bool ready;
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(28, 120, 28, 34),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Spacer(),
-          const Text(
-            'Welcome to Mosaic.',
-            style: heading,
-            textAlign: TextAlign.center,
+    child: LayoutBuilder(
+      builder: (context, b) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(28, 120, 28, 34),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: (b.maxHeight - 154).clamp(0.0, double.infinity),
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'Everything you love, together.',
-            textAlign: TextAlign.center,
-            style: caption,
+          child: IntrinsicHeight(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Spacer(),
+                const Text(
+                  'Welcome to Mosaic.',
+                  style: heading,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Everything you love, together.',
+                  textAlign: TextAlign.center,
+                  style: caption,
+                ),
+                const Spacer(),
+                Pill(
+                  label: 'Continue with Google',
+                  onPressed: () => attempt(context, () async {
+                    if (!ready) {
+                      if (!allowDebugSetup) {
+                        await notice(
+                          context,
+                          'The sign-in configuration is unavailable. Contact the developer.',
+                        );
+                        return;
+                      }
+                      final client = await showCupertinoDialog<SupabaseClient>(
+                        context: context,
+                        builder: (_) => const _SetupDialog(),
+                      );
+                      if (!context.mounted || client == null) return;
+                      onConnect(client);
+                    }
+                    if (!await signInWithGoogle()) {
+                      throw StateError('Sign-in unavailable');
+                    }
+                  }),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'Better Together.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: dim),
+                ),
+              ],
+            ),
           ),
-          const Spacer(),
-          Pill(
-            label: 'Continue with Google',
-            onPressed: () => attempt(context, () async {
-              if (!ready) {
-                await notice(
-                  context,
-                  'This build needs a development connection. Add the project configuration at build time.',
-                );
-                return;
-              }
-              if (!await signInWithGoogle())
-                throw StateError('Sign-in unavailable');
-            }),
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Better Together.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: dim),
-          ),
-        ],
+        ),
       ),
     ),
   );
@@ -91,6 +193,8 @@ class _OnboardingState extends State<Onboarding> {
     final uri = Uri.tryParse(raw);
     return uri != null &&
             uri.scheme == 'https' &&
+            uri.userInfo.isEmpty &&
+            !uri.hasPort &&
             uri.host.endsWith('.googleusercontent.com')
         ? raw
         : null;
@@ -116,8 +220,9 @@ class _OnboardingState extends State<Onboarding> {
       step = (draft['step'] as int? ?? 0).clamp(0, 5);
       if (step == 1) checkHandle(handle.text);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         feedback = 'Your saved step is unavailable. Please continue below.';
+      }
     }
     if (mounted) setState(() => loading = false);
   }
@@ -165,17 +270,19 @@ class _OnboardingState extends State<Onboarding> {
           'username_available',
           params: {'p_username': value},
         );
-        if (mounted && handle.text == value)
+        if (mounted && handle.text == value) {
           setState(() {
             available = ok == true;
             checking = false;
           });
+        }
       } catch (_) {
-        if (mounted)
+        if (mounted && step == 1 && handle.text == value) {
           setState(() {
             checking = false;
             feedback = 'Couldn’t check that name. Try again.';
           });
+        }
       }
     });
   }
@@ -187,14 +294,28 @@ class _OnboardingState extends State<Onboarding> {
       Uint8List bytes;
       String mime;
       if (google) {
-        final response = await http.Client()
-            .send(
-              http.Request('GET', Uri.parse(photo!))..followRedirects = false,
-            )
-            .timeout(const Duration(seconds: 10));
-        if (response.statusCode != 200) throw StateError('Unavailable');
-        mime = response.headers['content-type']?.split(';').first ?? '';
-        bytes = await response.stream.toBytes();
+        final client = http.Client();
+        try {
+          final response = await client
+              .send(
+                http.Request('GET', Uri.parse(photo!))..followRedirects = false,
+              )
+              .timeout(const Duration(seconds: 10));
+          if (response.statusCode != 200) throw StateError('Unavailable');
+          mime = response.headers['content-type']?.split(';').first ?? '';
+          final photoBytes = BytesBuilder(copy: false);
+          await for (final chunk in response.stream.timeout(
+            const Duration(seconds: 10),
+          )) {
+            if (photoBytes.length + chunk.length > 5242880) {
+              throw StateError('Invalid photo');
+            }
+            photoBytes.add(chunk);
+          }
+          bytes = photoBytes.takeBytes();
+        } finally {
+          client.close();
+        }
       } else {
         final file = await ImagePicker().pickImage(
           source: ImageSource.gallery,
@@ -204,6 +325,7 @@ class _OnboardingState extends State<Onboarding> {
           requestFullMetadata: false,
         );
         if (file == null) return;
+        if (await file.length() > 5242880) throw StateError('Invalid photo');
         bytes = await file.readAsBytes();
         mime = bytes.length > 8 && bytes[0] == 137
             ? 'image/png'
@@ -213,8 +335,9 @@ class _OnboardingState extends State<Onboarding> {
       }
       if (bytes.isEmpty ||
           bytes.length > 5242880 ||
-          !['image/jpeg', 'image/png', 'image/webp'].contains(mime))
+          !['image/jpeg', 'image/png', 'image/webp'].contains(mime)) {
         throw StateError('Invalid photo');
+      }
       final path = '$owner/${const Uuid().v4()}';
       await db.storage
           .from('avatars')
@@ -228,8 +351,9 @@ class _OnboardingState extends State<Onboarding> {
         await save(step);
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         await notice(context, 'Choose a JPEG, PNG or WebP photo under 5 MB.');
+      }
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -249,18 +373,20 @@ class _OnboardingState extends State<Onboarding> {
           'mosaic-media',
           body: {'provider': 'audius', 'kind': 'artist', 'query': value.trim()},
         );
-        if (mounted && value == search.text)
+        if (mounted && value == search.text) {
           setState(() {
             artists = rows(data.data['items']);
             checking = false;
             if (artists.isEmpty) feedback = 'No artists found.';
           });
+        }
       } catch (_) {
-        if (mounted)
+        if (mounted) {
           setState(() {
             checking = false;
             feedback = 'Artist search is unavailable. You can skip this step.';
           });
+        }
       }
     });
   }

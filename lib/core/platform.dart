@@ -1,5 +1,8 @@
+import 'dart:typed_data' show BytesBuilder;
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -82,23 +85,72 @@ bool isMosaicAuthCallback(Uri uri) {
   return values['error']?.single.trim().isNotEmpty == true;
 }
 
-/// Empty debug configuration is allowed for an offline build. Reject partial
-/// configuration, secret keys and accidental distribution against development.
+const _devHost = 'https://axtmeyundmvaunyfxkjt.supabase.co';
+const _devStorage = 'mosaic.dev.publishable';
+const allowDebugSetup = kDebugMode && _url == '' && _key == '';
+
+bool isPublishableKey(String value) =>
+    RegExp(r'^sb_publishable_[A-Za-z0-9_-]{20,128}$').hasMatch(value);
+
+/// Public debug builds contain no project key. Send only a publishable key to
+/// the fixed development origin and verify Google support before persisting.
+Future<bool> verifyDevelopmentKey(http.Client client, String value) async {
+  if (!allowDebugSetup || !isPublishableKey(value)) return false;
+  final request = http.Request('GET', Uri.parse('$_devHost/auth/v1/settings'))
+    ..followRedirects = false
+    ..headers['apikey'] = value;
+  final response = await client.send(request);
+  if (response.statusCode != 200) return false;
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in response.stream) {
+    if (bytes.length + chunk.length > 65536) return false;
+    bytes.add(chunk);
+  }
+  final settings = jsonDecode(utf8.decode(bytes.takeBytes()));
+  if (settings is! Map || settings['external'] is! Map) return false;
+  final providers = settings['external'] as Map;
+  return providers['google'] == true &&
+      !providers.entries.any((e) => e.key != 'google' && e.value == true);
+}
+
+Future<SupabaseClient> connectDevelopment(String value) async {
+  final client = http.Client();
+  try {
+    if (!await verifyDevelopmentKey(
+      client,
+      value,
+    ).timeout(const Duration(seconds: 10))) {
+      throw StateError('Check development project settings.');
+    }
+  } finally {
+    client.close();
+  }
+  await _storage.write(key: _devStorage, value: value);
+  return _initialize(_devHost, value);
+}
+
 Future<SupabaseClient?> initializePlatform() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (_url.isEmpty && _key.isEmpty && kDebugMode) return null;
-  const dev = 'https://axtmeyundmvaunyfxkjt.supabase.co';
-  final uri = Uri.tryParse(_url);
+  if (allowDebugSetup) {
+    final saved = await _storage.read(key: _devStorage);
+    if (saved == null || !isPublishableKey(saved)) return null;
+    return _initialize(_devHost, saved);
+  }
+  return _initialize(_url, _key);
+}
+
+Future<SupabaseClient> _initialize(String url, String key) async {
+  final uri = Uri.tryParse(url);
   if (uri == null ||
-      !_key.startsWith('sb_publishable_') ||
-      !RegExp(r'^https://[a-z0-9]{20}\.supabase\.co$').hasMatch(_url) ||
-      (kReleaseMode && _url == dev)) {
+      !isPublishableKey(key) ||
+      !RegExp(r'^https://[a-z0-9]{20}\.supabase\.co$').hasMatch(url) ||
+      (kReleaseMode && url == _devHost)) {
     throw StateError('Invalid Mosaic backend configuration.');
   }
   final vault = _AuthVault('mosaic.${uri.host}');
   final supabase = await Supabase.initialize(
-    url: _url,
-    publishableKey: _key,
+    url: url,
+    publishableKey: key,
     debug: false,
     authOptions: FlutterAuthClientOptions(
       authFlowType: AuthFlowType.pkce,

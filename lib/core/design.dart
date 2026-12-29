@@ -157,8 +157,9 @@ String friendly(Object error) {
       _ => 'We couldn’t complete this. Refresh and try again.',
     };
   }
-  if (error is AuthException)
+  if (error is AuthException) {
     return 'Sign-in did not finish. Please try again.';
+  }
   return 'We couldn’t connect. Please try again.';
 }
 
