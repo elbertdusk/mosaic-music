@@ -111,6 +111,29 @@ The Google SDK on iOS needs its own reversed client scheme.
    rejects the exchange, check the audience list. Report only sanitized
    status, build and device details. Never copy authorization URLs or tokens.
 
+### If the Android picker closes after selecting an account
+
+First check the **Type** column in Google Auth Platform. Android and Web IDs
+can have the same suffix. A format check cannot distinguish them.
+
+| Google client type | Purpose |
+| --- | --- |
+| Android | Register the installed package and its signing certificate in Google Cloud. Keep this entry. |
+| Web application | Use its Client ID as the server client ID in Mosaic and as the Web audience in Supabase. |
+
+On Welcome, open **Google sign-in settings**. Paste the matching Web
+application ID, tap **Continue**, then **Continue with Google**. No reinstall
+or new client is needed to correct a saved ID. If a third party forwarded
+the APK, compare the original file's SHA-256 to the [build record](readiness.md)
+before assuming the certificate matches. A different APK digest calls for a
+separate signing certificate check.
+
+The [Android plugin documentation](https://pub.dev/packages/google_sign_in_android#troubleshooting)
+explains why Credential Manager can report cancellation after selection.
+When the driver throws this status, Mosaic has no Google token to exchange
+with Supabase. A provider rejection during token verification is a different
+stage. Keep nonce verification enabled and keep user data out of reports.
+
 ### Configure local builds for one-tap selection
 
 Create ignored `config/dev.json` with these string settings.
