@@ -45,10 +45,17 @@ test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 30
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+# Keep software rendering and platform accessibility queries reliable on
+# headless x86 runners. Give the settings panel sufficient vertical space.
+adb shell wm size 640x1440
+adb shell wm density 240
+adb shell settings put global animator_duration_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global window_animation_scale 0
 adb shell getprop ro.product.cpu.abilist
 adb install --no-streaming "$apk"
 adb shell pm path "$package" | grep '^package:'
-adb shell am start -W -n "$package/.MainActivity"
+adb shell am start -W -n "$package/.MainActivity" --ez enable-software-rendering true --ez enable-impeller false
 sleep 12
 foreground_record() {
   adb shell dumpsys activity activities | grep -E '(mResumedActivity|topResumedActivity)' |
@@ -79,7 +86,7 @@ from xml.etree import ElementTree
 
 def screen():
     subprocess.run(["adb","shell","uiautomator","dump","/sdcard/mosaic-screen.xml"],
-                   stdout=subprocess.DEVNULL, check=True, timeout=25)
+                   stdout=subprocess.DEVNULL, check=True, timeout=60)
     tree = ElementTree.fromstring(subprocess.check_output(
         ["adb","exec-out","cat","/sdcard/mosaic-screen.xml"], timeout=10))
     return [(n.get("content-desc","")+" "+n.get("text",""),n.get("bounds",""))
@@ -94,16 +101,16 @@ else:
     raise SystemExit("Sign-in settings were not accessible on Welcome")
 x1,y1,x2,y2 = map(int,re.findall(r"\d+",match))
 subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)],check=True)
-time.sleep(3)
-subprocess.run(["adb","shell","input","swipe","530","1430","530","550","500"],check=True)
-time.sleep(1)
+time.sleep(7)
+with open(os.environ["RUNNER_TEMP"]+"/mosaic-settings.png","wb") as image:
+    subprocess.run(["adb","exec-out","screencap","-p"],stdout=image,check=True,timeout=40)
 signature = subprocess.check_output(
     [os.environ["ANDROID_HOME"]+"/build-tools/36.0.0/apksigner","verify","--print-certs",os.environ["MOSAIC_CI_APK"]],
     text=True)
 digest = re.search(r"certificate SHA-1 digest: ([a-f0-9A-F]{40})",signature).group(1).upper()
 for _ in range(3):
     labels = " ".join(text for text,_ in screen())
-    if digest in labels.replace(":","").upper() and "app.elbertdusk.mosaic" in labels:
+    if digest in "".join(labels.split()).replace(":","").upper() and "app.elbertdusk.mosaic" in labels:
         print("Android settings show the installed package and correct signing SHA-1.")
         break
     time.sleep(1)
