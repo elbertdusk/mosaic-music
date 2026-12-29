@@ -190,7 +190,7 @@ Future<void> saveGoogleWebClient(String value) async {
   await _storage.write(key: _googleDevClient, value: value);
 }
 
-Future<void> signInWithGoogle() async {
+Future<void> signInWithGoogle({bool useSavedAccount = false}) async {
   final web = await configuredGoogleWebClient();
   if (!validGoogleClient(web)) throw const GoogleSetupRequired();
   await _storage.write(
@@ -198,7 +198,11 @@ Future<void> signInWithGoogle() async {
     value: DateTime.now().toUtc().toIso8601String(),
   );
   try {
-    await selectGoogleAccount(Supabase.instance.client, web);
+    await selectGoogleAccount(
+      Supabase.instance.client,
+      web,
+      useSavedAccount: useSavedAccount,
+    );
   } finally {
     await finishGoogleLaunch();
   }

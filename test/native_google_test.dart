@@ -7,6 +7,21 @@ class Driver extends Fake implements GoogleSignInPlatform {
   InitParameters? setup;
   bool cancel = false;
   int calls = 0;
+  int savedCalls = 0;
+  bool hasSaved = true;
+
+  @override
+  Future<AuthenticationResults?> attemptLightweightAuthentication(
+    AttemptLightweightAuthenticationParameters params,
+  ) async {
+    savedCalls++;
+    if (!hasSaved) return null;
+    return const AuthenticationResults(
+      user: GoogleSignInUserData(email: 'test@example.invalid', id: 'saved'),
+      authenticationTokens: AuthenticationTokenData(idToken: 'saved-identity'),
+    );
+  }
+
   bool prompted = false;
   @override
   Future<void> init(InitParameters params) async {
@@ -79,6 +94,54 @@ void main() {
       },
     );
   }
+  test(
+    'saved sign-in only runs on request and still requires verified exchange',
+    () async {
+      final driver = Driver();
+      final picker = GooglePicker(driver, ios: false);
+      int exchanged = 0;
+      Future<void> run() => picker.select(
+        web: web,
+        apple: '',
+        nonce: () => 'attempt',
+        useSavedAccount: true,
+        exchange: (identity, access, nonce) async {
+          expect(identity, 'saved-identity');
+          expect(access, isNull);
+          expect(nonce, 'attempt');
+          expect(
+            driver.setup!.nonce,
+            sha256.convert(nonce.codeUnits).toString(),
+          );
+          exchanged++;
+        },
+      );
+      await run();
+      driver.hasSaved = false;
+      await expectLater(run(), throwsA(isA<NoSavedGoogleAccount>()));
+      expect(exchanged, 1);
+      expect(driver.savedCalls, 2);
+      expect(driver.calls, 0);
+    },
+  );
+  test(
+    'provider configuration and cancellation are distinct, private details stay hidden',
+    () {
+      const developer = GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description:
+            'Developer console is not set up correctly (private details)',
+      );
+      expect(googleIssue(developer), contains('G02'));
+      expect(googleIssue(developer), isNot(contains('private details')));
+      expect(
+        googleIssue(
+          const GoogleSignInException(code: GoogleSignInExceptionCode.canceled),
+        ),
+        contains('G01'),
+      );
+    },
+  );
   test('no session on cancellation, invalid IDs or repeated taps', () async {
     final d = Driver()..cancel = true;
     final picker = GooglePicker(d, ios: false);
@@ -94,6 +157,7 @@ void main() {
     await expectLater(tap(web), throwsStateError);
     await first;
     expect(d.calls, 1);
+    expect(d.savedCalls, 0);
     expect(
       googleIssue(
         const GoogleSignInException(

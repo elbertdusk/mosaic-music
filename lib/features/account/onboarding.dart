@@ -1,5 +1,7 @@
 import 'dart:typed_data' show BytesBuilder;
 import 'dart:async';
+import 'dart:io' show Platform;
+import 'android_login_settings.dart';
 import 'dart:convert';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
@@ -105,6 +107,15 @@ Future<SupabaseClient?> requestDevelopmentConnection(BuildContext context) =>
 
 Future<bool> requestGoogleConfiguration(BuildContext context) async {
   if (!allowDebugSetup) return false;
+  if (Platform.isAndroid) {
+    return await Navigator.of(context).push<bool>(
+          CupertinoPageRoute(
+            builder: (_) => const AndroidLoginSettings(),
+            fullscreenDialog: true,
+          ),
+        ) ??
+        false;
+  }
   return await showCupertinoDialog<bool>(
         context: context,
         builder: (_) => const _GoogleSetup(),
@@ -196,8 +207,9 @@ class Welcome extends StatelessWidget {
     required this.pending,
     this.issue,
     this.onConfigure,
+    this.onSavedAccount,
   });
-  final VoidCallback? onConfigure;
+  final VoidCallback? onConfigure, onSavedAccount;
   final VoidCallback onSignIn;
   final bool pending;
   final String? issue;
@@ -301,7 +313,17 @@ class Welcome extends StatelessWidget {
                             ),
                           ),
                         ),
-                      if (onConfigure != null && issue != null && !pending)
+                      if (onSavedAccount != null && issue != null && !pending)
+                        CupertinoButton(
+                          onPressed: onSavedAccount,
+                          child: const Text(
+                            'Use a saved Google account',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      if (onConfigure != null &&
+                          !pending &&
+                          (issue != null || Platform.isAndroid))
                         CupertinoButton(
                           onPressed: onConfigure,
                           child: const Text('Google sign-in settings'),

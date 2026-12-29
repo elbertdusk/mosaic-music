@@ -66,3 +66,47 @@ sleep 2
 test "$app_pid" = "$(adb shell pidof "$package")"
 test "$record" = "$(foreground_record)"
 echo 'Launcher return reused the foreground activity and process.'
+
+# No Google account or Firebase file is used in this test. Compare the
+# displayed signer to this exact APK, including when CI rotates its key.
+export MOSAIC_CI_APK="$apk"
+python3 - <<'PY'
+import os
+import re
+import subprocess
+import time
+from xml.etree import ElementTree
+
+def screen():
+    subprocess.run(["adb","shell","uiautomator","dump","/sdcard/mosaic-screen.xml"],
+                   stdout=subprocess.DEVNULL, check=True, timeout=25)
+    tree = ElementTree.fromstring(subprocess.check_output(
+        ["adb","exec-out","cat","/sdcard/mosaic-screen.xml"], timeout=10))
+    return [(n.get("content-desc","")+" "+n.get("text",""),n.get("bounds",""))
+            for n in tree.iter("node")]
+
+for _ in range(4):
+    match = next((bounds for name,bounds in screen() if "Google sign-in settings" in name),None)
+    if match:
+        break
+    time.sleep(1)
+else:
+    raise SystemExit("Sign-in settings were not accessible on Welcome")
+x1,y1,x2,y2 = map(int,re.findall(r"\d+",match))
+subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)],check=True)
+time.sleep(3)
+subprocess.run(["adb","shell","input","swipe","530","1430","530","550","500"],check=True)
+time.sleep(1)
+signature = subprocess.check_output(
+    [os.environ["ANDROID_HOME"]+"/build-tools/36.0.0/apksigner","verify","--print-certs",os.environ["MOSAIC_CI_APK"]],
+    text=True)
+digest = re.search(r"certificate SHA-1 digest: ([a-f0-9A-F]{40})",signature).group(1).upper()
+for _ in range(3):
+    labels = " ".join(text for text,_ in screen())
+    if digest in labels.replace(":","").upper() and "app.elbertdusk.mosaic" in labels:
+        print("Android settings show the installed package and correct signing SHA-1.")
+        break
+    time.sleep(1)
+else:
+    raise SystemExit("Could not verify installed SHA-1 on the settings page")
+PY

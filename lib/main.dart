@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
@@ -159,7 +160,7 @@ class _GateState extends ConsumerState<_Gate> {
     });
   }
 
-  Future<void> beginGoogle() async {
+  Future<void> beginGoogle({bool useSavedAccount = false}) async {
     if (starting || pending || uid != null) return;
     starting = true;
     try {
@@ -189,7 +190,7 @@ class _GateState extends ConsumerState<_Gate> {
         loginIssue = null;
         pending = true;
       });
-      await signInWithGoogle();
+      await signInWithGoogle(useSavedAccount: useSavedAccount);
     } catch (error) {
       if (mounted && uid == null) {
         endAttempt(googleIssue(error));
@@ -299,13 +300,16 @@ class _GateState extends ConsumerState<_Gate> {
         ? Center(child: Empty('We couldn’t load your account.', action: reload))
         : uid == null
         ? Welcome(
-            onSignIn: beginGoogle,
+            onSignIn: () => beginGoogle(),
+            onSavedAccount: Platform.isAndroid && loginIssue != null
+                ? () => beginGoogle(useSavedAccount: true)
+                : null,
             pending: pending,
             issue: loginIssue,
-            onConfigure: allowDebugSetup && sub != null
+            onConfigure: allowDebugSetup && (sub != null || Platform.isAndroid)
                 ? () async {
-                    await requestGoogleConfiguration(context);
-                    if (mounted) setState(() => loginIssue = null);
+                    final changed = await requestGoogleConfiguration(context);
+                    if (mounted && changed) setState(() => loginIssue = null);
                   }
                 : null,
           )
