@@ -1,7 +1,7 @@
 name: mosaic
 description: Mosaic. Better Together.
 publish_to: none
-version: 0.1.1+2
+version: 0.2.0+3
 
 environment:
   sdk: ^3.14.4
@@ -33,6 +33,7 @@ dependencies:
   livekit_client: 2.16.0
   material_ui: 1.14.0
   mime: 2.1.0
+  native_liquid_glass: 0.3.2
   path: 1.9.1
   path_provider: 2.1.7
   pdfrx: 3.9.1

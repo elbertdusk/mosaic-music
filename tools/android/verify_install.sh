@@ -18,7 +18,14 @@ if [[ ! -w /dev/kvm ]]; then
   sudo chown "$(id -u)" /dev/kvm
 fi
 sdkmanager --install 'emulator' 'platform-tools' "$image" >/dev/null
+# Use the same explicit location for both command line tools and emulator.
+export ANDROID_USER_HOME="$RUNNER_TEMP/mosaic-android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 echo no | avdmanager create avd --name "$name" --package "$image" --device pixel_2
+test -s "$ANDROID_AVD_HOME/$name.ini"
+emulator -list-avds | grep -Fx "$name"
 export ANDROID_SERIAL=emulator-5554
 adb start-server
 emulator -avd "$name" -port 5554 -no-snapshot -no-window -no-audio -no-boot-anim \
