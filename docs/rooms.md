@@ -58,8 +58,12 @@ enforcing the new constraint retroactively. The server checks
 membership, restrictions, `request_song`, per-provider limits and approval rules.
 The client cannot write state, position, timing fields or revision.
 
-The future playback coordinator must validate the caller JWT and provider
-eligibility before making this **service-role-only** call.
+The [playback coordinator](../supabase/functions/mosaic-playback/handler.ts)
+uses `queue_context` with the caller JWT. The server checks membership and
+revision, validates eligible provider metadata for playback commands, then
+uses service-only `apply_playback`. Its private implementation reuses the
+transactional queue command and stores the provider label. The underlying
+command contract is
 
 ```sql
 select * from public.queue_command(
@@ -82,7 +86,7 @@ provider can occupy the playing state, including while paused.
 | finish, skip | playing | End this item |
 | vote_skip | playing | Require vote skip enabled and the configured percentage of connected, eligible participants |
 
-Use `p_offset_ms` only for seek. The coordinator must check actual media duration.
+Use `p_offset_ms` only for seek. The coordinator checks actual media duration.
 Subscribe to Realtime changes on `media_queue` scoped to the session. Fetch the
 current rows after subscribing and on reconnect. Sort by `position`, discard
 older revisions and refresh on gaps. A playing row with a null `playing_since`
@@ -90,11 +94,14 @@ is paused at `offset_ms`. Otherwise add elapsed milliseconds since the server
 anchor, correcting for client clock skew. Realtime DELETE events can expose
 primary keys. Keep the UUID opaque and clear local playback on session exit.
 
-No command authorizes copying media. Keep shared playback disabled until a
-trusted coordinator enforces per-track rights, regional access, attribution
-and provider controls. Use the official, visible YouTube player. Shuffle,
-repeat, automatic advancement, latency compensation and actual device sync
-remain playback-coordinator work.
+No command authorizes copying media. Shared Audius playback requires a
+reviewed recording and an unexpired grant. See [eligibility](services.md).
+The Flutter gateway estimates server time with half the request round trip
+and a monotonic clock. The music handler and visible YouTube player follow
+the resulting offsets. Personal YouTube viewing can opt out of following.
+The controller's **Advance** action applies shuffle and repeat. Automatic
+handoff on natural track completion, sustained drift, regional availability
+and audio focus still require device verification and further work.
 
 ## Local verification
 

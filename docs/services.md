@@ -10,12 +10,14 @@ for the binary upload route. Use lowercase hyphenated UUIDs.
 | --- | --- | --- | --- |
 | `mosaic-media` | `{"provider":"audius","query":"artist name","kind":"artist"}` | Provider, kind and up to ten artist or track items | 20/minute |
 | `mosaic-media` | `{"provider":"youtube","query":"video title"}` | Provider, video kind and up to ten video items | 3/minute and 10/UTC day |
+| `mosaic-playback` | JSON with `session_id`, `item_id`, `revision`, `command` and `offset_ms` for seeks only | Current item, server time and metadata on listen | 40 queue context checks/minute, two per listen |
 | `mosaic-voice` | JSON with only `session_id` | `url`, `token`, `expires_in` in seconds | 10/minute |
 | `mosaic-upload` | Raw file and `x-mosaic-room` UUID | `file_id` | 5/minute |
 
-Handlers resolve identity with Auth, require non-anonymous Google accounts,
-then call `edge_quota` with the user's JWT. SQL also checks the current Auth
-session and account restrictions. Limits use fixed windows. Configure provider
+Media, voice and upload handlers resolve identity with Auth, require
+non-anonymous Google accounts and call `edge_quota` with the user's JWT.
+Playback uses PostgREST with the user's JWT and `queue_context`. SQL checks
+the current Auth session and account restrictions. Limits use fixed windows. Configure provider
 quotas separately, since these limits do not cap project-wide use.
 The handler never follows upstream redirects or returns upstream errors,
 request bodies, object locations or service credentials. Responses use
@@ -57,6 +59,26 @@ non-idempotent uploads after timeouts until room state has been reconciled.
   retries promptly. Test removal of a connected participant, re-use of a
   previous token, provider refresh, reconnect and clock skew before rollout.
   An absent participant response alone cannot prove a prior token was revoked.
+
+## Playback authorization
+
+Use the [room protocol](rooms.md) for command state, optimistic revision and
+server clock semantics. The additional `listen` command checks participant
+access and rechecks the revision after the metadata lookup. The provider
+ID comes from the existing queue item. The caller cannot specify a stream
+URL or replace the requester. A 409 response can mean a stale queue or a
+skip vote below the threshold. Refresh before issuing another command.
+
+YouTube requires a processed, public, embeddable, non-live video with a
+known duration and no reported region restriction. Only the visible official
+player resolves the media. Audius eligibility requires an entry keyed by
+track ID in the server-only `MOSAIC_AUDIUS_RIGHTS` JSON object. Each reviewed
+entry requires `public_domain`, `worldwide`, `shared` and `background` true,
+an exact `license` match and a future ISO `expires_at`. The development gate
+is deliberately limited to reviewed public-domain recordings. The public
+catalog is not a license. The server checks attribution, provider access and
+streamability for each qualifying operation. The app uses the public provider
+stream only after admission. No recording has been approved during setup.
 
 ## Room files
 
@@ -114,6 +136,28 @@ no message, room or account information. Clients must fetch content again
 under RLS. A successful response indicates FCM acceptance. Device receipt,
 presentation, token refresh, invalid-token pruning, APNs and deduplication
 across retries still need end-to-end tests and integration.
+
+### Optional immediate dispatch
+
+[Prepare dispatch](../supabase/operations/prepare_dispatch.sql) installs two
+disabled triggers in one transaction. It requires pg_net and Vault with
+private queue and secret tables. It never installs extensions or sets a
+credential. Install only after checking the project and confirming that
+neither trigger exists. Bind the same dedicated worker credential in Vault
+and Edge secrets. Test on isolated fixtures first.
+
+- After verifying LiveKit rotation and participant removal, an operator
+  can enable `mosaic_dispatch_revocation` on `mosaic_private.voice_leases`.
+  Each transition into the pending state requests a bounded revocation drain.
+  Keep the retry job and monitor the oldest pending lease.
+- After sender setup and device enrollment, enable
+  `mosaic_dispatch_notification` on `public.notifications` only for approved
+  delivery testing. The function skips ineligible targets and the worker
+  rechecks preferences and blocks. Notifications remain in the inbox when
+  push is unavailable. No background retry guarantee exists for a failed push.
+
+Both use asynchronous post-commit delivery. Disable the affected trigger and
+its Edge flag if testing fails. Never expose Vault values in database jobs.
 
 ## Activation and verification
 

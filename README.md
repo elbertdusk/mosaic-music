@@ -1,30 +1,79 @@
-# Mosaic development environment
+# Mosaic · Better Together.
 
-This branch contains environment setup only. Keep development and production separate.
+Mosaic is a Flutter application for Android and iOS. Share a room, chat,
+present a document or follow an authorized media queue. The current branch
+connects to the existing development backend. Access to voice, background
+music, push delivery and cleanup depends on separate service gates.
 
-## Supabase
+## Start here
 
-Apply supabase/migrations in timestamp order to an empty Supabase project once. The hosted development project already has these migrations. Run supabase/check.sql in SQL Editor. Expect three true flags. This verifies grants, RLS enablement, private buckets and publication membership only. Test cross-user access before opening signups. Room membership writes and room-file access are intentionally closed until authorization rules are implemented.
+- [Readiness report and verification evidence](docs/readiness.md)
+- [Android, iOS, signing and Firebase setup](docs/mobile.md)
+- [Feature contracts and remaining scope](supabase/MODULES.md)
+- [Room admission, reconnect and shared queues](docs/rooms.md)
+- [Edge APIs, worker setup and provider limits](docs/services.md)
 
-## Authentication
+## Run the app
 
-Copy config/example.json to config/dev.json locally. Use only a project URL and publishable key. Configure a Google OAuth web client for the Supabase callback shown in Auth > Providers > Google. Add a development tester and store the secret in the provider dashboard. Validate Google sign-in before turning off email. Run python3 tools/check_auth.py to check the intended Google-only provider flags. This is not an end-to-end login test.
+Use Flutter 3.50.4 and Dart 3.14.4. Check out `setup/mosaic-flutter`. Install
+the Android or iOS toolchain in the [mobile guide](docs/mobile.md).
 
-## MVP media providers
+```sh
+flutter pub get --enforce-lockfile
+flutter analyze --no-fatal-infos
+flutter test
+flutter run
+```
 
-| Purpose | Provider | Supabase Edge Function secret |
-| --- | --- | --- |
-| Music discovery and eligible audio | Audius | AUDIUS_API_KEY |
-| Video search and metadata | YouTube Data API v3 | YOUTUBE_API_KEY |
+The debug welcome screen runs without client configuration. Select
+**Continue with Google** and supply only the development project's Supabase
+publishable key on the device. The debug setup verifies the fixed development
+host and Google-only sign-in settings before using secure storage. An
+alternative for developers is `flutter run --dart-define-from-file=config/dev.json`.
+Keep local files private. Neither method accepts server keys.
 
-1. Use the Free plan at https://api.audius.co/plans for development. Save the API key in the development project's Edge Function Secrets. Keep the bearer token in a password manager. No delegated user actions are needed for this phase.
-2. Keep the existing restricted YouTube key. Use the official visible YouTube player for video. Background audio is reserved for eligible Audius tracks.
-3. Before enabling playback, verify track access, attribution, license terms for shared listening and availability in Indonesia. Skip restricted tracks. Confirm credentials with metadata-only requests before integration.
+Complete onboarding, then use Home, Explore, Create Room, Messages and
+Profile. A second test account is needed for multiplayer verification.
+The Android debug APK is available under **Artifacts** on a successful
+[Mosaic Android run](https://github.com/elbertdusk/mosaic-music/actions/workflows/mobile-probe.yml).
+Use the full `mosaic-android-debug` artifact. CI artifacts expire after one day.
 
-These are configuration targets. This branch contains no media client or playback integration.
+## Repository layout
 
-## Other services
+- [lib/main.dart](lib/main.dart) configures Cupertino, GoRouter, session
+  changes, navigation and the persistent brand element.
+- [lib/core](lib/core) contains platform setup, shared components, session
+  state, secure auth storage and local Drift bookmarks.
+- [lib/features](lib/features) groups account, discovery, rooms, messages,
+  media and profile code. Riverpod supplies shared state and media gateways.
+- [supabase](supabase) includes migrations, SQL tests, function source,
+  read-only checks and optional operator scripts.
+- [tools](tools) contains isolated database tests, configuration verification
+  and native build scripts. CI uses the application in the repository root.
 
-- Keep Firebase Cloud Messaging in the development Google Cloud project. Register Android and iOS after confirming the application IDs.
-- Keep LiveKit API credentials and YouTube Data API search credentials in server-side secret storage. Restrict credentials to the necessary services.
-- Keep production signing keys, Apple push credentials, service accounts and environment files outside Git.
+## Verify the backend
+
+Use PostgreSQL 17.12, Python 3 with psycopg 3.3.11 and Deno 2.9.10.
+The database harness creates its own Unix-socket-only cluster. It applies
+each migration once on that new cluster. Auth and Storage fixtures contain
+synthetic data and perform no external calls.
+
+```sh
+PGBIN=/path/to/postgresql-17.12/bin tools/database/test.sh
+(cd supabase/functions && deno task check)
+python3 -B -m unittest discover -s tools -p 'test_check_auth.py'
+python3 -B -m unittest discover -s tools/mobile_probe -p 'test_*.py'
+```
+
+Use [check.sql](supabase/check.sql) for six read-only checks on the intended
+project. Compare migration history before any deployment. Never reset a hosted
+database, replay applied files or edit migration history.
+
+## Deployment boundaries
+
+Use the Google OAuth callback registered for `app.elbertdusk.mosaic`. Keep
+provider keys, worker credentials and signing material out of Git. Revoke
+the exposed LiveKit pair and confirm its replacement before enabling voice.
+Review Audius rights per recording and use only a visible official YouTube
+player. Keep paid plans, production deployment and irreversible cleanup
+subject to explicit approval.

@@ -15,9 +15,10 @@ outside Git and public artifacts.
    Flutter engine storage, Pub, Google Maven, Maven Central, Gradle, GitHub
    release assets and Apple package sources over verified HTTPS.
 2. For Android, install the [SDK tools](https://developer.android.com/tools/sdkmanager),
-   platform 36, Build Tools 36.0.0 and NDK 28.2.13676358. Point
+   platforms 36 and 37, Build Tools 36.0.0 and NDK 28.2.13676358. Point
    `ANDROID_HOME` at the SDK and review any outstanding license requirements.
-   The Flutter defaults target API 36 and support API 24 and later. The
+   The app compiles against API 37 for `permission_handler_android`.
+   Flutter still targets API 36 and supports API 24 and later. The
    wrapper pins Gradle 9.5.0 and its SHA-256 digest. The settings file pins
    Android Gradle Plugin 9.3.1 and Kotlin 2.4.20.
 3. Run the relevant target from the repository root.
@@ -45,8 +46,16 @@ The [Android](../.github/workflows/mobile-probe.yml) and
 [iOS](../.github/workflows/ios-probe.yml) workflows build the application
 from the checkout on relevant pushes to `setup/mosaic-flutter` and pull
 requests. Both use read-only repository access. macOS is restricted to a
-public repository. The Android artifact is an unconfigured debug APK.
-Artifacts expire after one day. Neither job receives provider keys. Review
+public repository. The Android artifact is a debug APK without embedded project keys.
+Artifacts expire after one day. On setup pushes marked `[apk-parts]`, the job
+also uploads bounded pieces of a gzip stream and the original APK SHA-256.
+To reconstruct it, place the unmodified `mosaic-partNN.zip` archives from a
+single run in an empty directory. Run
+`python3 tools/assemble_apk.py /path/to/parts /path/to/mosaic.apk`.
+This verifies ordering, SHA-256 agreement and the integrity of the APK archive.
+It does not authenticate the publisher. Verify the signature with `apksigner`
+from the Android SDK and compare against a trusted certificate before use.
+Most users should download the single full APK archive. Neither job receives provider keys. Review
 actual CI results by commit before distributing any binary. The historical
 isolated probe in `tools/mobile_probe/lib` is no longer the build target.
 
@@ -61,13 +70,21 @@ isolated probe in `tools/mobile_probe/lib` is no longer the build target.
    [redirect allowlist](https://supabase.com/docs/guides/auth/redirect-urls).
    The app opens the system browser, accepts one PKCE result on that path
    and stores the verifier and session in platform secure storage.
-3. Create the ignored file `config/dev.json` with string properties
+3. For an unconfigured debug APK, tap **Continue with Google**. Copy the
+   publishable key from the existing Supabase project's API Keys page into
+   the masked setup field on the device. The app validates the fixed
+   development origin without redirects, requires Google as the only enabled
+   external provider, then stores the key in secure storage. No key is
+   embedded in the CI build. If the key is rotated, clear the debug app's
+   secure configuration or use a fresh local build with Dart defines.
+   For build-time configuration, create the ignored file `config/dev.json` with string properties
    `SUPABASE_URL` set to `https://axtmeyundmvaunyfxkjt.supabase.co` and
    `SUPABASE_PUBLISHABLE_KEY` set to the project's publishable key.
    Dart defines are recoverable from the binary. Never supply a service
    role, secret API key, password, private signing key or provider credential.
    Release mode rejects this development project.
-4. Run `flutter run --dart-define-from-file=config/dev.json`. Test a
+4. For the local configuration path run
+   `flutter run --dart-define-from-file=config/dev.json`. Test a
    successful login, cancellation, cold start on the callback, session
    restoration, onboarding resume and logout on both platforms. Verify
    access with two different test accounts. Review
@@ -122,7 +139,10 @@ the engine-hosted Dart SDK at `storage.googleapis.com`, preventing local
 Flutter analysis and builds. Hosted evidence belongs to the exact commit
 under test. A prior Android probe built the isolated target only. The
 earlier iOS probe used Xcode 16.4 and encountered a Swift tools version
-mismatch. The application workflow now selects the macOS 26 image.
+mismatch. The application workflow uses macOS 26. The first application Android
+build required raising the compile SDK for the native permission plugin.
+The corrected Android and unsigned iOS targets both compiled on GitHub
+Actions. See the readiness report for the tested revisions.
 
 Temurin 21.0.13+9 and Gradle 9.5.0 matched publisher SHA-256 files.
 The Flutter Gradle plugin compiled with Kotlin DSL 6.5.7. A settings
