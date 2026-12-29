@@ -21,7 +21,8 @@ room. Do not remove existing data or run a database reset.
 
 | Test | Steps | Expected observation |
 | --- | --- | --- |
-| Cold start | Open with and without Reduce Motion, then resume from background | A single monogram reaches the header. No replay on resume. Record frame timings in profile mode. |
+| Cold start | Open with and without Reduce Motion, then resume from background | White particles form the single monogram. Reduced motion shows a static sky on Welcome. No replay on resume. Record frame timings in profile mode. |
+| OAuth handoff | Start Google once, return without choosing an account, wait, then start a new attempt. On a development device also exercise Android process recreation while in the browser. | No duplicate browser, no replayed opening on return. An interrupted flow allows manual retry. A fresh selection opens Mosaic directly and reaches onboarding or Home. No localhost page. |
 | Google OAuth | Cancel once, sign in, relaunch during onboarding and complete the remaining steps | Resume on the same device, handle uniqueness is enforced, birthday remains private and returning users reach Home. |
 | Privacy | Search the exact handle, send and accept a request, toggle invisible mode, then block | Profile presence respects settings. Blocked contacts leave the list. An already open thread cannot send, edit or react. |
 | Roles | A creates a private permanent room and invites B. Grant role-level playback and deny it to B individually | B cannot control playback or edit permissions. C cannot join or read files. Remove the override and verify role fallback. |

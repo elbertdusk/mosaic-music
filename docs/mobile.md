@@ -91,6 +91,53 @@ isolated probe in `tools/mobile_probe/lib` is no longer the build target.
    [App Store Guideline 4.8](https://developer.apple.com/app-store/review/guidelines/#login-services)
    before publishing Google-only sign-in on iOS.
 
+### Troubleshoot a return to localhost
+
+If the browser ends at `localhost:3000` after account selection, close
+that tab. Never forward, copy into a report, replay or log an authorization
+code, callback URL with parameters, verifier or session. The expected
+redirects are different at each step.
+
+| Handoff | Configuration | Expected destination |
+| --- | --- | --- |
+| Google to Supabase | OAuth web client in Google Cloud | `https://axtmeyundmvaunyfxkjt.supabase.co/auth/v1/callback` |
+| Supabase to Mosaic | [mosaic-dev URL Configuration](https://supabase.com/dashboard/project/axtmeyundmvaunyfxkjt/auth/url-configuration) → Redirect URLs → Add URL | `app.elbertdusk.mosaic://auth/callback` |
+
+Save the exact mobile entry, with no extra slash, query or wildcard. Keep
+other authorized entries. Do not replace the Google redirect with the app
+scheme or change the project-wide Site URL for this fix. Supabase may fall
+back to Site URL when the requested redirect is not allowed. The local
+`additional_redirect_urls` entry documents the expected path for local Auth.
+Pulling the repository and installing an APK do not update hosted Auth.
+
+Start a **fresh** flow from Mosaic on the same phone. Accept the system
+prompt to open Mosaic if offered. The expected next screen is the first
+unfinished onboarding step or Home. The server should see the provider
+callback followed by a successful PKCE code exchange. An authorization
+redirect alone is insufficient evidence. Check only counts and status codes.
+If the phone still returns to Welcome, report the build, Android version,
+approximate time and visible screen. Omit query strings and personal data.
+
+### Startup and browser return in 0.1.1
+
+The first rendered layout starts the opening. Per-frame progress is bounded
+so a single long frame cannot skip particle formation. Reduce Motion keeps
+the static sky. Pausing completes the opening and resuming leaves it complete.
+Android routes the callback to a single task. A short-lived launch timestamp
+in secure storage skips the intro after process recreation. It grants no
+access. The SDK validates the PKCE response and owns the session. If no
+session arrives within ten seconds in the foreground, the UI offers manual
+retry. A late valid session still wins. There is no automatic sign-in loop.
+
+The Android job can run an API 30 smoke test on a public setup-branch push
+with `[android-compat]`. It installs the unconfigured debug build, backgrounds
+it and sends a simulated cancellation through the native callback intent.
+This verifies activity reuse separately from the real OAuth and process
+recreation checks on a device. CI debug keys can change between builds.
+For in-place updates, retain the same private development signing identity.
+Do not remove an installation with unsaved onboarding progress to test a new
+APK. Use another test device when certificates differ.
+
 ## Optional development push notifications
 
 1. Open the existing [Firebase project](https://console.firebase.google.com/project/subtle-sublime-519102-r7/settings/general).
