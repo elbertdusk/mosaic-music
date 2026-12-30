@@ -9,6 +9,7 @@ import {
   send,
   valid,
 } from "../_shared/http.ts";
+import { catalogRights, eligibleTrack, music } from "../_shared/music.ts";
 import { authorize } from "../_shared/supabase.ts";
 
 function label(value: unknown): value is string {
@@ -23,7 +24,7 @@ function artist(user: unknown) {
   return { id: user.id, name: user.name, handle: user.handle, verified: user.is_verified === true };
 }
 
-function track(item: Fields) {
+function track(item: Fields, rights: Fields) {
   const creator = artist(item.user);
   if (
     !creator || !label(item.id) || !label(item.title) || item.is_available !== true ||
@@ -39,8 +40,9 @@ function track(item: Fields) {
     title: item.title,
     artist: creator,
     license: label(item.license) ? item.license : null,
-    // A catalog result and an access flag do not establish listening rights.
-    shared_playback_allowed: false,
+    // An advisory hint only. Request and playback both check live metadata.
+    shared_playback_allowed: eligibleTrack(rights, item),
+    personal_playback_allowed: eligibleTrack(rights, item, true),
   };
 }
 
@@ -54,7 +56,10 @@ async function audius(rt: Runtime, query: string, artists: boolean) {
   }).toString();
   const data = await result(await send(rt, url, {}));
   if (!isObject(data) || !Array.isArray(data.data)) throw new Failure(502, "bad_catalog");
-  return data.data.slice(0, 10).filter(isObject).map((item) => artists ? artist(item) : track(item))
+  const rights = artists ? {} : catalogRights(rt);
+  return data.data.slice(0, 10).filter(isObject).map((item) =>
+    artists ? artist(item) : track(item, rights)
+  )
     .filter(Boolean);
 }
 
@@ -86,6 +91,19 @@ async function youtube(rt: Runtime, query: string) {
 }
 
 export async function media(rt: Runtime, req: Request, input: Fields) {
+  if (input.kind === "check" || input.kind === "personal") {
+    fields(input, ["provider", "kind", "id"]);
+    valid(
+      input.provider === "audius" && typeof input.id === "string" &&
+        /^[a-zA-Z0-9_-]{1,64}$/.test(input.id),
+    );
+    await authorize(rt, req, "audius");
+    const metadata = await music(rt, input.id, input.kind === "personal");
+    if (input.kind === "personal") {
+      return { id: input.id, metadata, server_now: new Date().toISOString() };
+    }
+    return { id: input.id, shared_playback_allowed: true };
+  }
   fields(input, ["query", "provider", "kind"]);
   const { provider, kind } = input;
   valid(typeof input.query === "string" && !/\p{Cc}/u.test(input.query));

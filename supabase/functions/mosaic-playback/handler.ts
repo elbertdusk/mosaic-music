@@ -11,6 +11,7 @@ import {
   valid,
 } from "../_shared/http.ts";
 import { api } from "../_shared/supabase.ts";
+import { music } from "../_shared/music.ts";
 
 function eligible(value: unknown): asserts value {
   if (!value) throw new Failure(403, "media_unavailable");
@@ -44,43 +45,6 @@ async function video(rt: Runtime, id: string) {
     title: item.snippet.title,
     artist: item.snippet.channelTitle,
     duration_ms: seconds * 1000,
-  };
-}
-
-async function music(rt: Runtime, id: string) {
-  eligible(/^[a-zA-Z0-9_-]{1,64}$/.test(id));
-  // A provider's streamable flag is not a shared listening license. No track
-  // is approved by default. Only reviewed worldwide public-domain recordings.
-  const rights = JSON.parse(rt.env("MOSAIC_AUDIUS_RIGHTS") ?? "{}");
-  const grant = isObject(rights) && Object.hasOwn(rights, id) ? rights[id] : null;
-  eligible(
-    isObject(grant) && grant.public_domain === true && grant.worldwide === true &&
-      grant.shared === true && grant.background === true && label(grant.license) &&
-      label(grant.expires_at) && Date.parse(grant.expires_at) > Date.now(),
-  );
-  const url = new URL("https://api.audius.co/v1/tracks/" + id);
-  url.searchParams.set("api_key", required(rt, "AUDIUS_API_KEY"));
-  const data = await result(await send(rt, url, {}));
-  eligible(isObject(data) && isObject(data.data));
-  const track = data.data;
-  eligible(
-    track.id === id && track.license === grant.license && track.is_streamable === true &&
-      track.is_available === true && track.is_unlisted === false &&
-      track.is_stream_gated === false &&
-      !track.stream_conditions &&
-      (!track.access_authorities || (Array.isArray(track.access_authorities) &&
-        !track.access_authorities.length)) &&
-      isObject(track.access) && track.access.stream === true &&
-      isObject(track.user) && track.user.is_available === true &&
-      track.user.is_deactivated === false &&
-      label(track.title) && label(track.user.name) && typeof track.duration === "number" &&
-      track.duration > 0,
-  );
-  return {
-    title: track.title,
-    artist: track.user.name,
-    duration_ms: Math.round(track.duration * 1000),
-    expires_at: grant.expires_at,
   };
 }
 

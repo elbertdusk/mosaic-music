@@ -189,6 +189,83 @@ Deno.test("Audius returns eligible catalog metadata only, never licenses shared 
   check(m.calls[5].url.pathname === "/v1/users/search");
 });
 
+Deno.test("music admission binds session, fresh provider metadata and independent personal and room rights", async () => {
+  const request = { id: "track", provider: "audius", kind: "check" };
+  const song = {
+    id: "track",
+    title: "Track",
+    duration: 61,
+    license: "fixture",
+    access: { stream: true },
+    is_available: true,
+    is_unlisted: false,
+    is_streamable: true,
+    is_stream_gated: false,
+    user: {
+      name: "Name",
+      id: "artist",
+      handle: "artist",
+      is_available: true,
+      is_deactivated: false,
+    },
+  };
+  const review = {
+    license: "fixture",
+    worldwide: true,
+    shared: true,
+    background: true,
+    public_domain: true,
+    expires_at: new Date(Date.now() + 60000).toISOString(),
+  };
+  for (const rights of ["{", "{}", JSON.stringify({ track: { ...review, background: false } })]) {
+    const m = mock(user, true);
+    m.env.MOSAIC_AUDIUS_RIGHTS = rights;
+    await m.invoke(media, request, 403);
+    check(m.calls.length === 2);
+  }
+  const f = mock(
+    user,
+    true,
+    { data: [song] },
+    user,
+    true,
+    { data: song },
+    user,
+    true,
+    user,
+    true,
+    { data: song },
+    user,
+    true,
+    { data: { ...song, license: "changed" } },
+  );
+  f.env.MOSAIC_AUDIUS_RIGHTS = JSON.stringify({ track: review });
+  const { items } = await f.invoke(media, search);
+  check(
+    Array.isArray(items) && items[0].shared_playback_allowed && !items[0].personal_playback_allowed,
+  );
+  const accepted = await f.invoke(media, request);
+  check(
+    accepted.id === song.id && accepted.shared_playback_allowed &&
+      Object.keys(accepted).length === 2,
+  );
+  const personal = { ...request, kind: "personal" };
+  await f.invoke(media, personal, 403);
+  f.env.MOSAIC_AUDIUS_RIGHTS = JSON.stringify({
+    track: { ...review, personal: true, shared: false },
+  });
+  const result = await f.invoke(media, personal);
+  check(
+    isObject(result.metadata) && result.metadata.duration_ms === 61000 &&
+      typeof result.server_now === "string",
+  );
+  await f.invoke(media, personal, 403);
+  check(f.calls.every((x) => !x.url.pathname.endsWith("/stream")));
+  await mock().invoke(media, { ...request, id: "../path" }, 400);
+  await mock().invoke(media, personal, 401, {});
+  await mock(user, false).invoke(media, personal, 429);
+});
+
 Deno.test("YouTube limits search to embeddable videos and never returns streams", async () => {
   const m = mock(user, true, {
     items: [{
