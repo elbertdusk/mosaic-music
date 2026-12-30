@@ -475,7 +475,7 @@ class _HomeLayoutState extends ConsumerState<HomeLayout> {
     HapticFeedback.lightImpact();
     try {
       Widget form(BuildContext c) => DefaultTextStyle(
-        style: bodyText,
+        style: CupertinoTheme.of(context).textTheme.textStyle.merge(bodyText),
         child: CupertinoTheme(
           data: CupertinoTheme.of(context),
           child: CreateTab(draft: draft),

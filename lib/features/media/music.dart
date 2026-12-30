@@ -8,6 +8,10 @@ class _BackgroundMusic extends BaseAudioHandler {
       onError: (_) => unawaited(stop()),
     );
     player.playingStream.listen((_) => _broadcast());
+    player.processingStateStream.listen((state) {
+      if (state == ProcessingState.completed && current?.personal == true)
+        unawaited(stop());
+    });
   }
 
   final Future<void> Function() onStop;
@@ -95,7 +99,7 @@ class _BackgroundMusic extends BaseAudioHandler {
     }
     if (!player.playing) {
       try {
-        await player.seek(grant.position);
+        if (!grant.personal) await player.seek(grant.position);
         if (current == grant) await player.play();
       } catch (_) {
         if (current == grant) await stop();
@@ -142,6 +146,40 @@ class _Music extends ChangeNotifier {
       );
     } catch (_) {
       preparing = null;
+    }
+  }
+
+  Future<void> playPersonal(MediaGateway gateway, String id) async {
+    if (session != null)
+      throw const MediaIssue('Stop room listening before starting a song.');
+    final previous = _version;
+    final grant = await gateway.personal(id);
+    if (previous != _version) return;
+    await leave();
+    final version = _version;
+    await prepare();
+    if (version != _version) return;
+    if (handler == null)
+      throw const MediaIssue('Audio is unavailable on this device.');
+    try {
+      await handler!.follow(grant);
+      if (version != _version || handler!.current != grant) return;
+      notifyListeners();
+      _check = Timer.periodic(const Duration(seconds: 30), (_) async {
+        try {
+          final renewed = await gateway.personal(id);
+          if (version == _version &&
+              (renewed.duration != grant.duration ||
+                  renewed.remainingRights <
+                      grant.remainingRights - const Duration(seconds: 2)))
+            await leave();
+        } catch (_) {
+          if (version == _version) await leave();
+        }
+      });
+    } catch (_) {
+      if (version == _version) await leave();
+      throw const MediaIssue('This stream could not be opened.');
     }
   }
 

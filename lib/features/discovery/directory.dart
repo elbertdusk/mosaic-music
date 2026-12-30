@@ -624,7 +624,12 @@ class _CreateState extends ConsumerState<CreateTab> {
                 ],
               ),
               const SoundOrbit(height: 96),
-              Field(title, 'Room name', maxLength: 80),
+              Field(
+                title,
+                'Room name',
+                key: const ValueKey('create-title'),
+                maxLength: 80,
+              ),
             ],
           ),
         ),

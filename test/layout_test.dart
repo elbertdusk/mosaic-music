@@ -40,7 +40,7 @@ Future<void> fonts() async {
       .load();
 }
 
-Widget layout({bool home = true, double scale = 1}) {
+Widget layout({bool reduced = true, bool home = true, double scale = 1}) {
   const user = Account('fixture', 'Alex', 'alex', null);
   return ProviderScope(
     overrides: [
@@ -111,7 +111,7 @@ Widget layout({bool home = true, double scale = 1}) {
         key: frame,
         child: MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            disableAnimations: true,
+            disableAnimations: reduced,
             textScaler: TextScaler.linear(scale),
           ),
           child: child!,
@@ -120,7 +120,7 @@ Widget layout({bool home = true, double scale = 1}) {
       home: Builder(
         builder: (context) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            disableAnimations: true,
+            disableAnimations: reduced,
             textScaler: TextScaler.linear(scale),
             padding: const EdgeInsets.only(top: 28, bottom: 12),
           ),
@@ -196,7 +196,10 @@ void main() {
           ['home', 'explore', 'create', 'messages', 'profile'][tab],
         );
         if (tab == 2) {
-          final field = find.byType(CupertinoTextField).first;
+          final field = find.descendant(
+            of: find.byKey(const ValueKey('create-title')),
+            matching: find.byType(CupertinoTextField),
+          );
           final title = tester.widget<CupertinoTextField>(field).controller!;
           if (!edited) {
             edited = true;
@@ -248,6 +251,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('All caught up.'), findsOneWidget);
   });
+  testWidgets(
+    'normal motion expands the separate glass action and dismisses the form',
+    (tester) async {
+      size(tester, const Size(375, 812));
+      await tester.pumpWidget(layout(reduced: false));
+      Future<void> runFrames(int count) async {
+        for (int i = 0; i < count; i++) {
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+      }
+
+      await runFrames(86);
+      await tester.tapAt(
+        tester.getCenter(find.byKey(const ValueKey('nav-2')).last),
+      );
+      await runFrames(40);
+      expect(find.byKey(const ValueKey('create-title')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('close-create')));
+      await runFrames(40);
+      expect(find.byKey(const ValueKey('close-create')), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
   for (final viewport in const [
     Size(375, 812),
     Size(812, 375),

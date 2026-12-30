@@ -46,6 +46,29 @@ class MediaCoordinator with WidgetsBindingObserver {
     }
   }
 
+  Listenable get changes => _music;
+  ListenGrant? get personalTrack {
+    final grant = _music.handler?.current;
+    return grant?.personal == true ? grant : null;
+  }
+
+  Stream<bool>? get playing => _music.handler?.player.playingStream;
+  bool get isPlaying => _music.handler?.player.playing ?? false;
+  Future<void> playPersonal(MediaGateway gateway, String id) =>
+      _music.playPersonal(gateway, id);
+  Future<void> togglePersonal() async {
+    if (personalTrack == null) return;
+    if (isPlaying) {
+      await _music.handler?.pause();
+    } else {
+      unawaited(_music.handler?.play());
+    }
+  }
+
+  Future<void> stopPersonal() async {
+    if (personalTrack != null) await _music.leave();
+  }
+
   Future<void> endSession(String sessionId) async {
     await Future.wait([
       if (_voice.session == sessionId) _voice.leave(),

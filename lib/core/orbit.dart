@@ -48,8 +48,25 @@ class _OrbitState extends State<SoundOrbit> {
             RepaintBoundary(
               child: ValueListenableBuilder<Color>(
                 valueListenable: atmosphereColor,
-                builder: (_, color, _) =>
-                    CustomPaint(painter: RecordArt(widget.seed, accent: color)),
+                builder: (context, color, _) => TweenAnimationBuilder<double>(
+                  tween: Tween(
+                    begin:
+                        MediaQuery.disableAnimationsOf(context) ||
+                            stillGlass.value
+                        ? 0.0
+                        : -.32,
+                    end: 0,
+                  ),
+                  duration: const Duration(milliseconds: 1350),
+                  curve: Curves.easeOutBack,
+                  builder: (c, angle, child) =>
+                      Transform.rotate(angle: angle, child: child),
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: RecordArt(widget.seed, accent: color),
+                    ),
+                  ),
+                ),
               ),
             ),
             Positioned(

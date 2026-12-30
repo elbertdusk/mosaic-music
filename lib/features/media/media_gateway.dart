@@ -88,12 +88,53 @@ class MediaGateway {
     return (data['items'] as List).cast<RowData>();
   }
 
+  Future<ListenGrant> personal(String id) async {
+    final actor = db.auth.currentUser?.id;
+    if (actor == null) throw const MediaIssue('Sign in to listen.');
+    final timer = Stopwatch()..start();
+    final data = (await db.functions.invoke(
+      'mosaic-media',
+      body: {'provider': 'audius', 'kind': 'personal', 'id': id},
+    )).data;
+    if (actor != db.auth.currentUser?.id ||
+        data is! Map ||
+        data['id'] != id ||
+        data['metadata'] is! RowData) {
+      throw const MediaIssue('This song is unavailable.');
+    }
+    final server = DateTime.parse(data['server_now'] as String);
+    final grant = ListenGrant(
+      {'personal': true, 'id': 'personal:$id', 'media_id': id, 'offset_ms': 0},
+      data['metadata'] as RowData,
+      server.add(timer.elapsed),
+    );
+    if (grant.remainingRights <= Duration.zero ||
+        grant.duration <= Duration.zero)
+      throw const MediaIssue('Listening access has expired.');
+    return grant;
+  }
+
   Future<void> request(String session, String source, String id) async {
+    final actor = db.auth.currentUser?.id;
+    if (actor == null) throw const MediaIssue('Sign in to request music.');
+    if (source == 'audius') {
+      final response = await db.functions.invoke(
+        'mosaic-media',
+        body: {'provider': source, 'kind': 'check', 'id': id},
+      );
+      final data = response.data;
+      if (data is! Map ||
+          data['id'] != id ||
+          data['shared_playback_allowed'] != true ||
+          db.auth.currentUser?.id != actor) {
+        throw const MediaIssue('This song is unavailable for shared playback.');
+      }
+    }
     await db.from('media_queue').insert({
       'session_id': session,
       'media_id': id,
       'provider': source,
-      'requester_id': db.auth.currentUser!.id,
+      'requester_id': actor,
     });
   }
 
@@ -139,12 +180,13 @@ class ListenGrant {
   final RowData row, metadata;
   final DateTime serverTime;
   final Stopwatch _elapsed = Stopwatch()..start();
-  bool get playing => row['playing_since'] != null;
+  bool get personal => row['personal'] == true;
+  bool get playing => personal || row['playing_since'] != null;
   Duration get duration =>
       Duration(milliseconds: metadata['duration_ms'] as int);
   Duration get position {
     final offset = row['offset_ms'] as int;
-    final elapsed = playing
+    final elapsed = playing && !personal
         ? serverTime
               .add(_elapsed.elapsed)
               .difference(DateTime.parse(row['playing_since'] as String))

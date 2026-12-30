@@ -7,6 +7,7 @@ import '../../core/design.dart';
 import '../../core/orbit.dart';
 import '../../core/session.dart';
 import 'media_gateway.dart';
+import 'room_media.dart';
 
 /// Save only catalog labels. Local saves never confer playback rights.
 class SavedTrack {
@@ -42,6 +43,20 @@ class MusicLibrary extends ConsumerStatefulWidget {
 
 class _LibraryState extends ConsumerState<MusicLibrary> {
   final field = TextEditingController();
+  final playback = MediaCoordinator.instance;
+  bool loadingSong = false;
+  Future<void> listen(SavedTrack song) async {
+    if (loadingSong) return;
+    setState(() => loadingSong = true);
+    try {
+      await playback.playPersonal(ref.read(mediaGateway), song.id);
+    } catch (e) {
+      if (mounted) await notice(context, mediaError(e));
+    } finally {
+      if (mounted) setState(() => loadingSong = false);
+    }
+  }
+
   static const vault = FlutterSecureStorage();
   String get key => 'mosaic.library.${widget.account}';
   List<SavedTrack>? saved, matches;
@@ -183,6 +198,60 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
                 ),
               ],
             ),
+            ListenableBuilder(
+              listenable: playback.changes,
+              builder: (_, _) {
+                final song = playback.personalTrack;
+                if (song == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 18),
+                  child: Glass(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 3,
+                    ),
+                    child: LineItem(
+                      song.metadata['title'],
+                      detail: song.metadata['artist'],
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          StreamBuilder<bool>(
+                            stream: playback.playing,
+                            initialData: playback.isPlaying,
+                            builder: (context, s) => CupertinoButton(
+                              onPressed: playback.togglePersonal,
+                              padding: EdgeInsets.zero,
+                              child: Icon(
+                                s.data == true
+                                    ? CupertinoIcons.pause_fill
+                                    : CupertinoIcons.play_fill,
+                                semanticLabel: s.data == true
+                                    ? 'Pause'
+                                    : 'Play',
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                          CupertinoButton(
+                            onPressed: playback.stopPersonal,
+                            padding: EdgeInsets.zero,
+                            child: const Icon(
+                              CupertinoIcons.stop_fill,
+                              semanticLabel: 'Stop',
+                              size: 20,
+                              color: snow,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            if (loadingSong)
+              const Padding(padding: EdgeInsets.all(14), child: GlassSpinner()),
             if (status != null)
               Padding(
                 padding: const EdgeInsets.only(top: 18),
@@ -206,7 +275,7 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
                 )
               else
                 const Text(
-                  'Save songs on this device. Join a room to request shared playback.',
+                  'Tap a song to listen where permitted. Hearts save songs on this device.',
                   style: caption,
                 ),
               if (tracks.isEmpty && matches != null)
@@ -225,6 +294,7 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
                 LineItem(
                   song.title,
                   detail: song.artist,
+                  onTap: loadingSong ? null : () => listen(song),
                   leading: CustomPaint(
                     painter: RecordArt(song.id.hashCode),
                     size: const Size.square(45),
