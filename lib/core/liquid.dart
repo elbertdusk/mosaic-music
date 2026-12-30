@@ -157,8 +157,8 @@ class _Sky extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: welcome
-            ? const [Color(0xFF000000), Color(0xFF041127), Color(0xFF000104)]
-            : const [Color(0xFF0A1536), _night, Color(0xFF081327)],
+            ? const [Color(0xFF000000), Color(0xFF070E1B), Color(0xFF000104)]
+            : const [Color(0xFF0B101C), _night, Color(0xFF050507)],
       ).createShader(rect);
     c.drawRect(rect, paint);
     void bloom(double x, double y, double r, Color color, double alpha) {
@@ -181,23 +181,23 @@ class _Sky extends CustomPainter {
       band + .07 * math.cos(t),
       .77,
       tone,
-      welcome ? 0.53 : .46,
+      welcome ? .28 : .18,
     );
     bloom(
       .99 - .2 * math.cos(t),
       band + .1 * math.sin(t),
       .61,
-      auroraRose,
-      welcome ? 0.38 : .29,
+      const Color(0xFF8672FF),
+      welcome ? .22 : .14,
     );
     bloom(
       .85 + .14 * math.cos(t),
       band - .13 * math.sin(t) - .13,
       .4,
-      auroraMint,
-      .18,
+      cyan,
+      .08,
     );
-    if (!welcome) bloom(.3 + .35 * math.cos(t), .98, .64, tone, .25);
+    if (!welcome) bloom(.3 + .35 * math.cos(t), .98, .64, tone, .12);
   }
 
   @override
@@ -328,16 +328,35 @@ class Press extends StatefulWidget {
   State<Press> createState() => _PressState();
 }
 
-class _PressState extends State<Press> {
+class _PressState extends State<Press> with SingleTickerProviderStateMixin {
+  late final scale = AnimationController.unbounded(vsync: this, value: 1);
   bool down = false;
   void press(bool value) {
-    if (down != value && mounted) setState(() => down = value);
+    if (!mounted || down == value) return;
+    down = value;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      scale.value = 1;
+      return;
+    }
+    scale.animateWith(
+      physics.SpringSimulation(
+        const physics.SpringDescription(mass: 1, stiffness: 460, damping: 29),
+        scale.value,
+        value ? .955 : 1,
+        scale.velocity,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    scale.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    final reduce = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       label: widget.label,
       button: true,
@@ -346,10 +365,8 @@ class _PressState extends State<Press> {
         onPointerDown: enabled ? (_) => press(true) : null,
         onPointerUp: (_) => press(false),
         onPointerCancel: (_) => press(false),
-        child: AnimatedScale(
-          scale: down && enabled && !reduce ? 0.94 : 1,
-          curve: Curves.easeOut,
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 140),
+        child: ScaleTransition(
+          scale: scale,
           child: CupertinoButton(
             padding: EdgeInsets.zero,
             onPressed: enabled

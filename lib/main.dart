@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart' show DefaultMaterialLocalizations;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/brand.dart';
+import 'core/android_google_setup.dart';
 import 'core/data.dart';
 import 'core/design.dart';
 import 'core/platform.dart';
@@ -318,6 +319,40 @@ class _GateState extends ConsumerState<_Gate> {
                 ? () async {
                     final changed = await requestGoogleConfiguration(context);
                     if (mounted && changed) setState(() => loginIssue = null);
+                  }
+                : internalDistribution &&
+                      loginIssue != null &&
+                      Platform.isAndroid
+                ? () async {
+                    final info = await AndroidIdentity.installed();
+                    if (!mounted) return;
+                    await showCupertinoDialog<void>(
+                      context: context,
+                      builder: (c) => CupertinoAlertDialog(
+                        title: const Text('Google sign-in'),
+                        content: Text(
+                          info == null
+                              ? 'Could not read this installation.'
+                              : '${info.package}\nPlay services ${info.services}\n\nAndroid signing SHA-1\n${info.sha1}',
+                        ),
+                        actions: [
+                          if (info != null)
+                            CupertinoDialogAction(
+                              onPressed: () {
+                                Clipboard.setData(
+                                  ClipboardData(text: info.sha1),
+                                );
+                                Navigator.pop(c);
+                              },
+                              child: const Text('Copy SHA-1'),
+                            ),
+                          CupertinoDialogAction(
+                            onPressed: () => Navigator.pop(c),
+                            child: const Text('Done'),
+                          ),
+                        ],
+                      ),
+                    );
                   }
                 : null,
           )

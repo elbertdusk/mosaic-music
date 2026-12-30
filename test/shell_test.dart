@@ -60,7 +60,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (var i = 0; i < CenteredNav.entries.length; i++) {
-      await tester.tap(find.byKey(ValueKey('nav-$i')).last);
+      await tester.tapAt(tester.getCenter(find.byKey(ValueKey('nav-$i')).last));
       await tester.pumpAndSettle();
     }
     expect(taps, [0, 1, 2, 3, 4]);

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import 'design.dart';
 
-/// A lens over the room sound wave. Both drag and tap stay inside the art.
+/// An interactive lens over the room record. Both drag and tap stay inside the art.
 class SoundOrbit extends StatefulWidget {
   const SoundOrbit({super.key, this.height = 190, this.seed = 0});
   final double height;
@@ -16,14 +16,14 @@ class SoundOrbit extends StatefulWidget {
 }
 
 class _OrbitState extends State<SoundOrbit> {
-  Offset spot = const Offset(.58, .46);
+  Offset spot = const Offset(.84, .74);
   @override
   Widget build(BuildContext context) => SizedBox(
     height: widget.height,
     child: LayoutBuilder(
       builder: (context, b) {
         final diameter = math.min(
-          math.min(widget.height * .59, 96.0),
+          math.min(widget.height * .35, 82.0),
           b.maxWidth * .42,
         );
         final dx = math.max(1.0, b.maxWidth - diameter - 8),
@@ -49,7 +49,7 @@ class _OrbitState extends State<SoundOrbit> {
               child: ValueListenableBuilder<Color>(
                 valueListenable: atmosphereColor,
                 builder: (_, color, _) =>
-                    CustomPaint(painter: _SoundLines(color, widget.seed)),
+                    CustomPaint(painter: RecordArt(widget.seed, accent: color)),
               ),
             ),
             Positioned(
@@ -120,52 +120,166 @@ class _OrbitState extends State<SoundOrbit> {
   );
 }
 
-class _SoundLines extends CustomPainter {
-  const _SoundLines(this.color, this.seed);
+/// Each room keeps its own sleeve colours without fetching remote artwork.
+class RecordArt extends CustomPainter {
+  const RecordArt(this.seed, {this.accent = auroraBlue});
   final int seed;
-  final Color color;
+  final Color accent;
+  static const pairs = [
+    [Color(0xff00e5ff), Color(0xff2c50ff)],
+    [Color(0xffffb484), Color(0xffed3375)],
+    [Color(0xff95ffe7), Color(0xff009e99)],
+    [Color(0xffed9eff), Color(0xff5c44ff)],
+    [Color(0xffffdf78), Color(0xffff531d)],
+  ];
+
   @override
-  void paint(Canvas canvas, Size s) {
-    if (s.isEmpty) return;
-    final rect = Offset.zero & s;
-    final a = (seed % 24) / 24 * math.pi;
-    final pen = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    for (int i = 0; i < 40; i++) {
-      final row = i / 39;
-      final trail = Path();
-      for (int j = 0; j <= 90; j++) {
-        final x = j / 90;
-        final fade = math.sin(x * math.pi);
-        final y =
-            .52 +
-            fade *
-                (.24 * math.sin(7 * x - 2 * row + a) +
-                    .14 * math.cos(13 * x + row * 2 - a) +
-                    .37 * (row - .5));
-        if (j == 0) {
-          trail.moveTo(0, y * s.height);
-        } else {
-          trail.lineTo(x * s.width, y * s.height);
-        }
+  void paint(Canvas c, Size size) {
+    if (size.isEmpty) return;
+    final r = size.shortestSide * .475;
+    final center = size.center(Offset.zero);
+    final colors = pairs[seed % pairs.length];
+    final light = colors.first;
+    final dark = seed == 0 ? Color.lerp(accent, colors.last, .5)! : colors.last;
+    final rect = Rect.fromCircle(center: center, radius: r);
+    final fill = Paint();
+    final edge = Paint()..style = PaintingStyle.stroke;
+    c.drawShadow(Path()..addOval(rect), const Color(0xff000000), 12, true);
+    c.drawCircle(
+      center,
+      r,
+      fill
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [snow, light, dark, const Color(0xff110e23), light],
+        ).createShader(rect),
+    );
+    const obsidian = Color(0xff070814);
+    c.drawCircle(
+      center,
+      r * .989,
+      fill
+        ..shader = SweepGradient(
+          transform: GradientRotation(-.33 + (seed % 11) * .14),
+          colors: [
+            obsidian,
+            const Color(0xff101126),
+            dark.withAlpha(175),
+            light,
+            snow,
+            dark,
+            const Color(0xff0b1020),
+            obsidian,
+            const Color(0xff242440),
+            obsidian,
+            const Color(0xff174281),
+            light,
+            dark,
+            obsidian,
+            const Color(0xff2e3045),
+            obsidian,
+          ],
+          stops: const [
+            0,
+            .10,
+            .15,
+            .185,
+            .19,
+            .22,
+            .276,
+            .34,
+            .45,
+            .54,
+            .61,
+            .68,
+            .73,
+            .81,
+            .93,
+            1,
+          ],
+        ).createShader(rect),
+    );
+    final n = r < 42 ? 9 : 53;
+    for (var i = 0; i < n; i++) {
+      edge
+        ..strokeWidth = r * .005
+        ..color = i % 10 == 0
+            ? const Color(0x88000009)
+            : const Color(0x77030415);
+      final ring = r * (.45 + .51 * i / n);
+      c.drawCircle(center, ring, edge);
+      if (i % 10 == 0 || i.isOdd) {
+        c.drawCircle(
+          center,
+          ring + r * .004,
+          edge
+            ..strokeWidth = r * .0027
+            ..color = const Color(0x44ffffff),
+        );
       }
-      final opacity = .18 + .72 * math.pow(math.cos(row * math.pi), 4);
-      pen.strokeWidth = i % 13 == 0 ? 1.45 : .78;
-      pen.shader = LinearGradient(
-        colors: [
-          cyan.withValues(alpha: 0),
-          cyan.withValues(alpha: opacity),
-          Color.lerp(color, snow, .43)!.withValues(alpha: opacity),
-          const Color(0xFFEDB6FF).withValues(alpha: opacity),
-          auroraRose.withValues(alpha: 0),
-        ],
-        stops: const [0, .19, .51, .79, 1],
-      ).createShader(rect);
-      canvas.drawPath(trail, pen);
     }
+    c.drawCircle(
+      center,
+      r * .427,
+      edge
+        ..strokeWidth = r * .009
+        ..color = const Color(0x88000000),
+    );
+    // The label is a stack of curved, offset colour bands under a central spindle.
+    c.save();
+    c.translate(center.dx, center.dy);
+    c.rotate(-.38 + seed % 6 * .37);
+    c.scale(r);
+    final label = Rect.fromCircle(center: Offset.zero, radius: .385);
+    c.clipPath(Path()..addOval(label));
+    c.drawRect(
+      label,
+      fill
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [snow, light, dark, const Color(0xff211165)],
+        ).createShader(label),
+    );
+    for (int i = 0; i < 8; i++) {
+      final d = .034 * i;
+      final wave = Path()
+        ..moveTo(-.45, -.28 + d)
+        ..cubicTo(-.04, -.51 + d, -.14, .45 - d, .45, -.19 + d)
+        ..lineTo(.45, .45)
+        ..lineTo(-.45, .45)
+        ..close();
+      c.drawPath(
+        wave,
+        fill
+          ..shader = LinearGradient(
+            colors: [
+              Color.lerp(snow, light, i / 8)!,
+              Color.lerp(light, dark, i / 7)!,
+              Color.lerp(
+                const Color(0xffff7e7a),
+                const Color(0xffffdeb0),
+                i / 7,
+              )!,
+            ],
+            stops: const [0, .53, 1],
+            begin: Alignment.bottomLeft,
+            end: Alignment.topRight,
+          ).createShader(label),
+      );
+    }
+    c.drawCircle(
+      Offset.zero,
+      .05,
+      fill
+        ..shader = null
+        ..color = const Color(0x66ffffff),
+    );
+    c.drawCircle(Offset.zero, .033, fill..color = obsidian);
+    c.restore();
   }
 
   @override
-  bool shouldRepaint(_SoundLines old) => old.color != color || old.seed != seed;
+  bool shouldRepaint(RecordArt old) => old.seed != seed || old.accent != accent;
 }

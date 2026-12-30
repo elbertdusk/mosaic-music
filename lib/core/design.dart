@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'package:flutter/physics.dart' as physics;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -296,7 +298,11 @@ class LineItem extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: bodyText.copyWith(color: destructive ? coral : snow),
+                  style: bodyText.copyWith(
+                    color: destructive ? coral : snow,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -.25,
+                  ),
                 ),
                 if (detail != null) ...[
                   const SizedBox(height: 3),
@@ -316,14 +322,12 @@ class LineItem extends StatelessWidget {
         ? content
         : Press(onTap: onTap, haptic: false, child: content);
     if (context.findAncestorWidgetOfExactType<Glass>() != null) return item;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Glass(
-        radius: 22,
-        blur: 0,
-        shadow: false,
-        tint: const Color(0x19FFFFFF),
-        padding: const EdgeInsets.symmetric(horizontal: 9),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0x20ffffff), width: .5)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
         child: item,
       ),
     );

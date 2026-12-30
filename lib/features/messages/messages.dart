@@ -51,6 +51,7 @@ class MessagesTab extends ConsumerStatefulWidget {
 class _MessagesState extends ConsumerState<MessagesTab> {
   final search = TextEditingController();
   String query = '';
+  int filter = 0;
   bool busy = false;
   @override
   void dispose() {
@@ -149,6 +150,19 @@ class _MessagesState extends ConsumerState<MessagesTab> {
         )
         .toList();
     final requests = ref.watch(requestsProvider).asData?.value ?? [];
+    final online = activity
+        .where((row) => row['online'] == true)
+        .map((row) => row['id'])
+        .toSet();
+    final filtered = list
+        .where(
+          (p) => switch (filter) {
+            1 => (p['unread'] ?? 0) > 0,
+            2 => p['relation'] == 'friend' && online.contains(p['id']),
+            _ => true,
+          },
+        )
+        .toList();
     return ListView(
       padding: pageInsets(context),
       children: [
@@ -175,6 +189,17 @@ class _MessagesState extends ConsumerState<MessagesTab> {
           onSubmit: (_) => find(),
           maxLength: 24,
         ),
+        const SizedBox(height: 16),
+        GlassSegments<int>(
+          groupValue: filter,
+          children: const {
+            0: Text('All'),
+            1: Text('Unread'),
+            2: Text('Online'),
+          },
+          onValueChanged: (i) => setState(() => filter = i ?? 0),
+        ),
+        const SizedBox(height: 12),
         if (query.length >= 3 && list.isEmpty)
           LineItem(
             'Look up @$query',
@@ -211,10 +236,38 @@ class _MessagesState extends ConsumerState<MessagesTab> {
               'Enter their exact username to start a conversation.',
             ),
           ),
-        for (final p in list)
+        if (list.isNotEmpty && filtered.isEmpty)
+          Empty(
+            filter == 1 ? 'All caught up.' : 'No friends online right now.',
+            label: 'Show everyone',
+            action: () => setState(() => filter = 0),
+          ),
+        for (final p in filtered)
           LineItem(
             p['display_name'] ?? '@${p['username']}',
-            leading: Avatar(p['username'], path: p['avatar_path']),
+            leading: Stack(
+              children: [
+                Avatar(
+                  p['display_name'] ?? p['username'],
+                  path: p['avatar_path'],
+                  size: 52,
+                ),
+                if (online.contains(p['id']) && p['relation'] == 'friend')
+                  Positioned(
+                    right: 1,
+                    bottom: 1,
+                    child: Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: mint,
+                        border: Border.all(color: ink, width: 2),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             detail: switch (p['relation']) {
               'sent' => 'Friend request sent',
               'received' => 'Wants to be friends',
@@ -224,7 +277,24 @@ class _MessagesState extends ConsumerState<MessagesTab> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if ((p['unread'] ?? 0) > 0)
-                  Text('${p['unread']}', style: const TextStyle(color: cyan)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cyan,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      '${p['unread']}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: ink,
+                      ),
+                    ),
+                  ),
                 CupertinoButton(
                   padding: EdgeInsets.zero,
                   onPressed: () => options(p),

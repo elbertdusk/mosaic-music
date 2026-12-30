@@ -314,7 +314,7 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                       selectedItemColor: cyan,
                       tabs: const [
                         ng.LiquidGlassTabItem(
-                          label: 'Audius',
+                          label: 'Music',
                           icon: ng.NativeLiquidGlassIcon.sfSymbol('music.note'),
                         ),
                         ng.LiquidGlassTabItem(
@@ -325,7 +325,7 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                         ),
                       ],
                       tabBuilders: [
-                        for (final name in ['Audius', 'YouTube'])
+                        for (final name in ['Music', 'YouTube'])
                           (_) => Text(name),
                       ],
                       onTabChanged: (i) {
@@ -354,7 +354,7 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                       groupValue: source,
                       onValueChanged: choose,
                       children: const {
-                        'audius': Text('Audius'),
+                        'audius': Text('Music'),
                         'youtube': Text('YouTube'),
                       },
                     ),
@@ -387,7 +387,9 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                           Expanded(
                             child: Field(
                               search,
-                              youtube ? 'Search YouTube' : 'Search Audius',
+                              youtube
+                                  ? 'Search YouTube'
+                                  : 'Search songs or artists',
                               maxLength: 100,
                               onSubmit: (_) => find(),
                               onChanged: (value) {
@@ -502,7 +504,7 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
   String label(RowData row) =>
       row['media_label'] as String? ??
       _names["$source:${row['media_id']}"] ??
-      "${youtube ? 'YouTube' : 'Audius'} · ${row['media_id']}";
+      "${youtube ? 'YouTube' : 'Music'} · ${row['media_id']}";
 
   Widget _album(RowData row, bool canAdd) {
     final items =
@@ -585,7 +587,7 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!youtube) SoundOrbit(height: 110, seed: row['id'].hashCode),
+          if (!youtube) SoundOrbit(height: 166, seed: row['media_id'].hashCode),
           Row(
             children: [
               Icon(
@@ -643,9 +645,42 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
               listenable: _music,
               builder: (context, _) {
                 final listening = _music.session == session;
+                final music = _music.handler;
+                final grant = music?.current;
+                String time(Duration value) =>
+                    '${value.inMinutes}:${value.inSeconds.remainder(60).toString().padLeft(2, '0')}';
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (listening &&
+                        music != null &&
+                        grant != null &&
+                        grant.row['id'] == row['id'] &&
+                        grant.duration.inMilliseconds > 0)
+                      StreamBuilder<Duration>(
+                        stream: music.player.positionStream,
+                        initialData: music.player.position,
+                        builder: (context, s) {
+                          final position = s.data ?? Duration.zero;
+                          return Column(
+                            children: [
+                              GlassProgress(
+                                (position.inMilliseconds /
+                                        grant.duration.inMilliseconds)
+                                    .clamp(0.0, 1.0),
+                              ),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(time(position), style: caption),
+                                  Text(time(grant.duration), style: caption),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     if (_music.issue != null)
                       Text(_music.issue!, style: caption),
                     if (!listening)

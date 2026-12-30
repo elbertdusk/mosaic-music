@@ -233,8 +233,8 @@ class Welcome extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Spacer(),
-                SoundOrbit(height: (b.maxHeight * .31).clamp(120.0, 242.0)),
-                const SizedBox(height: 20),
+                SoundOrbit(height: (b.maxHeight * .38).clamp(150.0, 320.0)),
+                const SizedBox(height: 32),
                 Text(
                   'Welcome to Mosaic.',
                   style: heading.copyWith(fontSize: b.maxWidth < 370 ? 30 : 34),
@@ -248,10 +248,8 @@ class Welcome extends StatelessWidget {
                 ),
                 const SizedBox(height: 36),
                 const Spacer(),
-                Glass(
-                  radius: 32,
-                  blur: 24,
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -334,7 +332,7 @@ class Welcome extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 14,
-                          color: snow,
+                          color: dim,
                           fontWeight: FontWeight.w500,
                           letterSpacing: .2,
                         ),
@@ -634,7 +632,7 @@ class _OnboardingState extends State<Onboarding> {
       'Give your friends a way to find you.',
       'Your birthday stays private.',
       'Choose a photo or come back later.',
-      'Find artists you love on Audius.',
+      'Search for artists you love.',
       'Your space is ready.',
     ][step];
     final allow = switch (step) {

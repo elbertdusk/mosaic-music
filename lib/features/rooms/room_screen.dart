@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
@@ -343,10 +344,7 @@ class _Lobby extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Spacer(),
-                Glass(
-                  radius: 32,
-                  child: SoundOrbit(height: 166, seed: room.id.hashCode),
-                ),
+                SoundOrbit(height: 202, seed: room.id.hashCode),
                 const SizedBox(height: 25),
                 Text(
                   room.title,
@@ -417,60 +415,33 @@ class _RoomTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-    child: Glass(
-      radius: 32,
-      blur: 24,
-      padding: const EdgeInsets.all(5),
-      child: Row(
-        children: [
-          for (final (i, item) in items.indexed)
-            Expanded(
-              child: Semantics(
-                selected: index == i,
-                label: item.$1,
-                child: CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: () => onSelect(i),
-                  child: AnimatedContainer(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    decoration: BoxDecoration(
-                      color: index == i
-                          ? const Color(0x33FFFFFF)
-                          : const Color(0x00000000),
-                      borderRadius: BorderRadius.circular(21),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 9,
-                      horizontal: 1,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(item.$2, size: 21, color: index == i ? cyan : dim),
-                        const SizedBox(height: 3),
-                        Center(
-                          child: Text(
-                            item.$1,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: index == i ? cyan : dim,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+    child: lg.GlassTabBar.inline(
+      tabs: [
+        for (final item in items)
+          lg.GlassTab(
+            icon: Icon(item.$2),
+            semanticLabel: item.$1,
+            label:
+                MediaQuery.textScalerOf(context).scale(11) > 14 ||
+                    MediaQuery.sizeOf(context).width < 340
+                ? null
+                : item.$1,
+          ),
+      ],
+      barHeight: 58,
+      tabPadding: const EdgeInsets.symmetric(horizontal: 2),
+      iconLabelSpacing: 3,
+      labelFontSize: 11,
+      iconSize: 21,
+      selectedIconColor: cyan,
+      selectedLabelColor: cyan,
+      unselectedIconColor: snow,
+      unselectedLabelColor: snow,
+      selectedIndex: index,
+      onTabSelected: onSelect,
+      quality: MediaQuery.disableAnimationsOf(context)
+          ? lg.GlassQuality.minimal
+          : null,
     ),
   );
 }

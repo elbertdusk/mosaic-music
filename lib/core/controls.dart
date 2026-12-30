@@ -109,6 +109,23 @@ class GlassSegments<T extends Object> extends StatelessWidget {
         ],
       );
     }
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      return lg.GlassSegmentedControl(
+        segments: [
+          for (final value in children.values)
+            lg.GlassSegment(label: value.data!),
+        ],
+        selectedIndex: keys.indexOf(groupValue).clamp(0, keys.length - 1),
+        onSegmentSelected: (i) => onValueChanged(keys[i]),
+        height: 44,
+        selectedTextStyle: bodyText.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedTextStyle: caption.copyWith(fontSize: 14),
+        indicatorColor: const Color(0x44bceaff),
+      );
+    }
     return Glass(
       blur: 0,
       radius: 24,

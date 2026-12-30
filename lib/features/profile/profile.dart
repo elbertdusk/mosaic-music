@@ -44,26 +44,41 @@ class ProfileTab extends StatelessWidget {
       children: [
         const Text('Profile', style: heading),
         const SizedBox(height: 24),
-        Glass(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-          child: Column(
+        Press(
+          label: 'Edit profile',
+          onTap: () => show(_Editor(account, onRefresh)),
+          child: Row(
             children: [
               Glass(
-                radius: 56,
-                blur: 0,
-                padding: const EdgeInsets.all(5),
-                child: Avatar(account.name, path: account.avatar, size: 90),
+                radius: 46,
+                padding: const EdgeInsets.all(4),
+                child: Avatar(account.name, path: account.avatar, size: 72),
               ),
-              const SizedBox(height: 15),
-              Text(account.name, style: subhead, textAlign: TextAlign.center),
-              const SizedBox(height: 4),
-              Text('@${account.handle}', style: caption),
-              const SizedBox(height: 18),
-              Pill(
-                primary: false,
-                label: 'Edit profile',
-                icon: CupertinoIcons.pencil,
-                onPressed: () => show(_Editor(account, onRefresh)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      account.name,
+                      style: subhead.copyWith(fontSize: 24),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      '@${account.handle}',
+                      style: caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              Glass(
+                radius: 24,
+                padding: const EdgeInsets.all(12),
+                child: const Icon(CupertinoIcons.pencil, size: 21, color: snow),
               ),
             ],
           ),
@@ -169,7 +184,7 @@ class _Group extends StatelessWidget {
   Widget build(BuildContext context) => Glass(
     radius: 24,
     blur: 12,
-    tint: const Color(0x231B365A),
+    tint: const Color(0x191f2a34),
     shadow: false,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
     child: Column(

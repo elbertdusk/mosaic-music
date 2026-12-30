@@ -60,7 +60,7 @@ class _BackgroundMusic extends BaseAudioHandler {
           id: id,
           title: grant.metadata['title'] as String,
           artist: grant.metadata['artist'] as String,
-          album: 'Audius · Mosaic',
+          album: 'Mosaic',
           duration: grant.duration,
         ),
       );

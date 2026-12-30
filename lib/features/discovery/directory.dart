@@ -1,7 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/brand.dart';
+import '../media/library.dart';
 import '../../core/orbit.dart';
 import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import '../../core/data.dart';
@@ -50,6 +50,11 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
   Widget build(BuildContext context) {
     final data = ref.watch(directoryProvider);
     final explore = widget.explore;
+    void music() => Navigator.of(context).push<void>(
+      CupertinoPageRoute(
+        builder: (_) => MusicLibrary(account: widget.account.id),
+      ),
+    );
     final saved =
         ref.watch(savedRooms(widget.account.id)).asData?.value ?? <String>{};
     Widget line(RowData r) => RoomLine(
@@ -102,7 +107,22 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
           sliver: SliverList.list(
             children: [
               if (explore) ...[
-                const Text('Explore', style: heading),
+                Row(
+                  children: [
+                    const Expanded(child: Text('Explore', style: heading)),
+                    Glass(
+                      radius: 26,
+                      child: Press(
+                        label: 'Music',
+                        onTap: music,
+                        child: const Icon(
+                          CupertinoIcons.music_note_2,
+                          color: cyan,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 6),
                 Text(
                   '${live.length} live now  ·  ${all.length} rooms',
@@ -179,7 +199,13 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                         : openRoom(context, pick['id']),
                   ),
                 const SizedBox(height: 12),
-                _QuickLinks(widget.openTab),
+                _QuickLinks((i) {
+                  if (i == 1) {
+                    music();
+                  } else {
+                    widget.openTab(i);
+                  }
+                }),
                 Section(
                   'Your rooms',
                   action: 'See all',
@@ -229,7 +255,7 @@ class _QuickLinks extends StatelessWidget {
           spacing: 12,
           buttons: [
             for (final action in const [
-              ('Explore', 'safari', 1),
+              ('Music', 'music.note', 1),
               ('Find friends', 'person.badge.plus', 3),
             ])
               ng.LiquidGlassButtonData(
@@ -248,7 +274,7 @@ class _QuickLinks extends StatelessWidget {
         runSpacing: 12,
         children: [
           for (final action in const [
-            ('Explore', CupertinoIcons.compass, 1),
+            ('Music', CupertinoIcons.music_note_2, 1),
             ('Find friends', CupertinoIcons.person_add, 3),
           ])
             SizedBox(
@@ -294,56 +320,130 @@ class _Spotlight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final live = room?['session_id'] != null;
-    return Glass(
-      radius: 30,
-      blur: 24,
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    final seed = room?['id']?.hashCode ?? 0;
+    final palette = RecordArt.pairs[seed % RecordArt.pairs.length];
+    return Press(
+      onTap: onTap,
+      child: ClipRSuperellipse(
+        borderRadius: BorderRadius.circular(32),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.bottomLeft,
+              end: Alignment.topRight,
+              colors: [
+                const Color(0xff0a0d1d),
+                Color.lerp(const Color(0xff202039), palette.last, .64)!,
+                palette.first,
+              ],
+            ),
+          ),
+          child: Stack(
             children: [
-              Icon(
-                live
-                    ? CupertinoIcons.dot_radiowaves_left_right
-                    : CupertinoIcons.headphones,
-                size: 18,
-                color: live ? auroraMint : snow,
+              Positioned(
+                right: -61,
+                top: -56,
+                width: 266,
+                height: 266,
+                child: CustomPaint(painter: RecordArt(seed)),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  room == null
-                      ? 'Your first room'
-                      : live
-                      ? 'Live now  ·  ${room!['occupancy']} here'
-                      : 'Room spotlight',
-                  style: const TextStyle(
-                    color: snow,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: .2,
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomLeft,
+                      end: Alignment.topRight,
+                      colors: [
+                        Color(0xff040916),
+                        Color(0xaa050810),
+                        Color(0x00000000),
+                      ],
+                      stops: [0, .44, .8],
+                    ),
                   ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 19, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Glass(
+                      radius: 26,
+                      blur: 12,
+                      tint: const Color(0x44122240),
+                      shadow: false,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            live
+                                ? CupertinoIcons.dot_radiowaves_left_right
+                                : CupertinoIcons.headphones,
+                            size: 16,
+                            color: live ? auroraMint : snow,
+                          ),
+                          const SizedBox(width: 7),
+                          Flexible(
+                            child: Text(
+                              room == null
+                                  ? 'Your first room'
+                                  : live
+                                  ? 'Live now'
+                                  : 'Spotlight',
+                              style: bodyText.copyWith(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 67),
+                    Text(
+                      room?['title'] ?? 'Bring your people together.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: heading.copyWith(fontSize: 29, letterSpacing: -1),
+                    ),
+                    const SizedBox(height: 13),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            room == null
+                                ? 'Create a room'
+                                : live
+                                ? '${room!['occupancy']} here  ·  ${room!['visibility']}'
+                                : 'Open room',
+                            style: caption.copyWith(color: snow),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Glass(
+                          radius: 24,
+                          padding: const EdgeInsets.all(11),
+                          child: Icon(
+                            room == null
+                                ? CupertinoIcons.plus
+                                : CupertinoIcons.arrow_up_right,
+                            color: snow,
+                            size: 20,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          SoundOrbit(height: 120, seed: room?['id']?.hashCode ?? 0),
-          Text(
-            room?['title'] ?? 'Bring your people together.',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: heading.copyWith(fontSize: 27, letterSpacing: -.9),
-          ),
-          const SizedBox(height: 16),
-          Pill(
-            label: room == null ? 'Create a room' : 'Open room',
-            icon: room == null
-                ? CupertinoIcons.plus
-                : CupertinoIcons.arrow_up_right,
-            onPressed: onTap,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -368,7 +468,7 @@ class RoomLine extends StatelessWidget {
     leading: ClipRSuperellipse(
       borderRadius: BorderRadius.circular(17),
       child: CustomPaint(
-        painter: Atmosphere(room['id'].hashCode),
+        painter: RecordArt(room['id'].hashCode),
         size: const Size.square(58),
       ),
     ),
@@ -486,6 +586,7 @@ class _CreateState extends ConsumerState<CreateTab> {
           children: [
             const Expanded(child: Text('Create a room', style: heading)),
             Press(
+              key: const ValueKey('close-create'),
               label: 'Close',
               onTap: busy ? null : () => Navigator.pop(context),
               child: const Center(

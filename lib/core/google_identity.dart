@@ -146,7 +146,7 @@ String googleIssue(Object error) {
       case GoogleSignInExceptionCode.canceled:
         return kDebugMode
             ? 'Google closed the picker before returning a token. Check sign-in settings or try a saved account. (G01)'
-            : 'Sign-in canceled.';
+            : 'Google closed the account picker before sign-in finished. (G01)';
       case GoogleSignInExceptionCode.interrupted:
         return 'Account selection was interrupted. Try again.';
       case GoogleSignInExceptionCode.uiUnavailable:

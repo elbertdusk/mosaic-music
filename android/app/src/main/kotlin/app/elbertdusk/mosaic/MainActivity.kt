@@ -17,7 +17,6 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.elbertdusk.mosaic/setup")
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -26,6 +25,10 @@ class MainActivity : AudioServiceActivity() {
                     result.success(identity)
                 }
                 "chooseAndroidConfig" -> {
+                    if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+                        result.notImplemented()
+                        return@setMethodCallHandler
+                    }
                     if (pending != null) {
                         result.error("busy", "Picker is open", null)
                         return@setMethodCallHandler

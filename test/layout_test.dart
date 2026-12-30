@@ -13,6 +13,7 @@ import 'package:mosaic/features/account/onboarding.dart';
 import 'package:mosaic/features/messages/messages.dart';
 import 'package:mosaic/features/profile/profile.dart';
 import 'package:mosaic/main.dart';
+import 'package:mosaic/features/media/library.dart';
 
 const frame = ValueKey('layout-test');
 final capture =
@@ -185,7 +186,9 @@ void main() {
       await snapshot(tester, 'home');
       var edited = false;
       for (final tab in [1, 2, 3, 4, 2]) {
-        await tester.tap(find.byKey(ValueKey('nav-$tab')).last);
+        await tester.tapAt(
+          tester.getCenter(find.byKey(ValueKey('nav-$tab')).last),
+        );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await snapshot(
@@ -202,13 +205,49 @@ void main() {
             await tester.pumpAndSettle();
           }
           expect(title.text, 'Friday club');
-          await tester.tap(find.byIcon(CupertinoIcons.xmark_circle_fill).first);
+          await tester.tap(find.byKey(const ValueKey('close-create')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('close-create')), findsNothing);
           await tester.pumpAndSettle();
         }
       }
-      expect(find.text('Create a room'), findsNothing);
+      expect(find.text('Profile'), findsWidgets);
     },
   );
+  test('saving a track keeps labels and excludes URLs or playback grants', () {
+    final track = SavedTrack.from({
+      'id': 'abc_X',
+      'title': 'Demo track',
+      'artist': {'name': 'Artist'},
+      'private': 'x',
+      'shared_playback_allowed': true,
+    })!;
+    expect(track.toJson(), {
+      'id': 'abc_X',
+      'title': 'Demo track',
+      'artist': 'Artist',
+    });
+    expect(SavedTrack.from(track.toJson())!.id, track.id);
+    expect(SavedTrack.from({...track.toJson(), 'id': '../other'}), isNull);
+    expect(SavedTrack.from({...track.toJson(), 'title': null}), isNull);
+  });
+  testWidgets('people filters respect server presence', (tester) async {
+    size(tester, const Size(375, 812));
+    await tester.pumpWidget(layout());
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      tester.getCenter(find.byKey(const ValueKey('nav-3')).last),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Leo'), findsOneWidget);
+    await tester.tap(find.text('Online').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Maya'), findsOneWidget);
+    expect(find.text('Leo'), findsNothing);
+    await tester.tap(find.text('Unread').first);
+    await tester.pumpAndSettle();
+    expect(find.text('All caught up.'), findsOneWidget);
+  });
   for (final viewport in const [
     Size(375, 812),
     Size(812, 375),
