@@ -15,6 +15,14 @@ music, push delivery and cleanup depends on separate service gates.
 - [Room admission, reconnect and shared queues](docs/rooms.md)
 - [Edge APIs, worker setup and provider limits](docs/services.md)
 
+## Android internal build 0.3.0
+
+The [private ARM build](docs/mobile.md#preconfigured-android-build-030)
+opens the Google account selector directly. Public CI artifacts contain no
+client configuration. The development build still requires a matching
+Android OAuth registration and allowed audience. Check the
+[readiness report](docs/readiness.md) before distribution.
+
 ## Run the app
 
 Use Flutter 3.50.4 and Dart 3.14.4. Check out `setup/mosaic-flutter`. Install
@@ -36,8 +44,10 @@ both in secure storage. For preconfigured builds use the private Dart defines
 in the mobile guide. iOS additionally requires the reversed Google scheme.
 Keep provider secrets on the server.
 
-Complete onboarding, then use Home, Explore, Create Room, Messages and
-Profile. A second test account is needed for multiplayer verification.
+Complete onboarding and navigate between Home, Explore, Messages and
+Profile. The separate plus button creates a room. Open Music from Home
+or Explore to find artists and songs, save tracks locally, play an approved
+recording or request shared listening in the active session. A second test account is needed for multiplayer verification.
 The Android debug APK is available under **Artifacts** on a successful
 [Mosaic Android run](https://github.com/elbertdusk/mosaic-music/actions/workflows/mobile-probe.yml).
 The `mosaic-android-debug` artifact expires after one day. CI uses a temporary

@@ -38,8 +38,9 @@ non-idempotent uploads after timeouts until room state has been reconciled.
   app identifier from `AUDIUS_API_KEY` in the SDK's `api_key` query parameter.
   Do not put a delegated bearer credential there. Track results omit gated,
   unavailable, unlisted and access-denied items, expose the reported license
-  if present and always set `shared_playback_allowed` to false. No stream
-  URL is returned. Check the current Audius terms, regional availability,
+  if present and return two advisory flags, `personal_playback_allowed` and
+  `shared_playback_allowed`. Missing reviews, unknown metadata or malformed
+  rights fail closed. No stream URL is returned. Check the current Audius terms, regional availability,
   attribution, track license and each listener's entitlement before any
   shared playback. No playback rights have been approved here.
 - YouTube uses `YOUTUBE_API_KEY` in an API key header and requests strict
@@ -73,12 +74,32 @@ YouTube requires a processed, public, embeddable, non-live video with a
 known duration and no reported region restriction. Only the visible official
 player resolves the media. Audius eligibility requires an entry keyed by
 track ID in the server-only `MOSAIC_AUDIUS_RIGHTS` JSON object. Each reviewed
-entry requires `public_domain`, `worldwide`, `shared` and `background` true,
+entry requires `public_domain`, `worldwide` and `background` true,
+plus `personal` for individual listening or `shared` for room listening,
 an exact `license` match and a future ISO `expires_at`. The development gate
 is deliberately limited to reviewed public-domain recordings. The public
 catalog is not a license. The server checks attribution, provider access and
 streamability for each qualifying operation. The app uses the public provider
 stream only after admission. No recording has been approved during setup.
+
+### Metadata and playback checks
+
+For `mosaic-media` send `provider` as `audius`, a single track `id` and
+`kind` as one of the two values below. Both paths require an authenticated
+Google identity, an active account, server quota and fresh provider metadata.
+
+| Kind | Response | Use |
+| --- | --- | --- |
+| `check` | ID and true shared eligibility | Check before inserting a request from search, a saved song or a playlist. |
+| `personal` | ID, server time and approved title, artist, duration and expiry | Start or recheck private listening. |
+
+An untrusted client can skip the app's preflight. The database still controls
+queue writes. The playback function independently validates room access,
+revision and rights on play, resume, approval, seek and listen. Saved labels
+never authorize playback. Individual playback checks access every 30 seconds
+and stops on expiry, authorization loss, completion, explicit stop or logout.
+UI controls use Music as the category and credit the artist. Confirm current
+provider attribution requirements before public distribution.
 
 ## Room files
 

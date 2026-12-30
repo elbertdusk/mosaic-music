@@ -88,6 +88,46 @@ The Google SDK on iOS needs its own reversed client scheme.
    accepted audiences in Supabase. A generic unsigned build tests compilation
    only. Verify sign-in on a provisioned iPhone.
 
+### Preconfigured Android build 0.3.0
+
+The privately signed ARM build loads two public identifiers from a bundled
+asset before initializing Supabase. It ignores values saved by earlier debug
+screens. Every user taps **Continue with Google** and chooses their own
+account. If an Android error occurs, **Google sign-in settings** shows
+the package, signing certificate fingerprint and Play services status.
+The settings screen cannot change OAuth configuration on this build.
+
+The [Google audience](https://console.cloud.google.com/auth/audience?project=subtle-sublime-519102-r7)
+must allow external users for public access. Check the publishing status,
+verification requirements and requested scopes against the
+[Google production policy](https://developers.google.com/identity/protocols/oauth2/production-readiness/policy-compliance).
+Confirm the Web app client, Android package and signing identity, Google
+provider, signup settings and any signup restrictions on the target Supabase
+project. Retest with an account outside the test group before distribution.
+Use a separate production project and release signer for store releases.
+
+#### Rebuild the private development download
+
+1. Run the Android workflow on this branch using the `[arm-build]` marker
+   in a mobile commit. It creates an optimized ARM template without client
+   settings. The template cannot sign in. Verify the run and its source.
+2. Download its numbered ARM archives to one private directory, renaming
+   each `mosaic-arm-partNN.zip` to `mosaic-partNN.zip`. Use Python 3.11+
+   to run `python3 tools/assemble_apk.py PRIVATE_PARTS TEMPLATE.apk`.
+   Keep the printed SHA-256 and verify the template with Android
+   `apksigner verify`.
+3. Outside Git, create a private JSON file containing only
+   `GOOGLE_WEB_CLIENT_ID` and `SUPABASE_PUBLISHABLE_KEY`. Run
+   `python3 tools/android/configure_internal.py TEMPLATE.apk PRIVATE.json UNSIGNED.apk SHA256`
+   with absolute paths outside this repository. These identifiers can be
+   extracted from the distributed APK. Never include a privileged key.
+4. Use Android build-tools `zipalign -P 16 -c 4 UNSIGNED.apk` to check
+   alignment, then `apksigner sign --ks PRIVATE_KEYSTORE --out TEST.apk UNSIGNED.apk`.
+   Use the authorized development signer. Supply its password through
+   the secure prompt. Verify with `apksigner verify --print-certs TEST.apk`
+   and compare the certificate to the installed version before updating.
+   A development signature is unsuitable for a public store.
+
 ### Use the Android debug APK
 
 1. Check the installed signing identity before replacing a test build.

@@ -1,7 +1,7 @@
 # Mosaic mobile design
 
 The design starts with the sound of a room. A single draggable lens moves
-over a drawn ribbon of voices. The matte monogram belongs to the foreground
+over a record with grooves, reflected light and a curved label. The matte monogram belongs to the foreground
 and keeps its geometry throughout the opening. The first plane of content
 sits above moving light, while navigation and short actions sit in glass.
 
@@ -12,20 +12,20 @@ sits above moving light, while navigation and short actions sit in glass.
 | Main text | #F5F5F7 |
 | Aurora identity and primary action | #00D4FF |
 | Ocean light | #3D9BFF |
-| Secondary light | #FF4D8D |
+| Secondary light | #8672FF |
 
 Use the system sans family (SF on iOS, Roboto on Android). Use 34/38 for
 page headings, 21 for groups, 17 for body and 15 for supporting copy.
 Adapt to text scaling. Center the welcome moment and left-align reading
 and interactive lists. Keep 20 points at the phone edges and cap the
-reading width on tablets. Reserve the bottom for five destinations.
+reading width on tablets. Reserve the bottom for four destinations and one independent creation action.
 
 ```
 Welcome                 Home                    Room
      monogram            mark       alerts me    back   title    controls
      sound lens          greeting                activities
      welcome             featured room           active content
-     sign in             explore      friends    composer / playback
+     sign in             music        friends    composer / playback
                          saved rooms
                          floating navigation
 ```
@@ -44,13 +44,38 @@ Flutter performance) and Anthropic frontend-design. The native implementation
 targets iOS 26 or later. Android and older iOS use the supplied Flutter
 approach with specular rims, translucent tints, bounded blur and springs.
 
-## Platform implementation in 0.2.0
+## Glass and motion in 0.3.0
+
+The [Journal reference](https://github.com/elbertdusk/Trading-Journal/tree/ecf1bd01aa6db25437935fbd7c8f7cdfb2e87e6c)
+informed the Apple control and motion patterns. Mosaic shares its pinned
+[liquid_glass_widgets 1.33.0](https://pub.dev/packages/liquid_glass_widgets/versions/1.33.0)
+dependency, iOS 27 glass theme preset, adaptive quality and spring tuning.
+No journal models, trading logic, financial artwork or persistence are used.
+
+- The four tab indices map to Home, Explore, Messages and Profile. Keep the
+  create button outside the sliding indicator. A morph anchor expands it
+  into a sheet with an editable draft. Successful creation resets the draft.
+- The room activity rail uses inline glass tabs. Small layouts drop labels
+  while keeping their accessible names. Use native segmented controls when
+  available. The Flutter implementation uses a draggable glass indicator.
+- With Reduce Motion, use the lower quality setting on both rails, the
+  Cupertino sheet and a static record. The welcome record turns once.
+  Each room uses the same record colour in its thumbnail and spotlight.
+- Group preferences in a shared surface and use hairlines in long lists.
+  The monogram and the Google button keep their original colours.
+- Music search can be opened from either Home or Explore. Favourites store
+  labels in per-account secure device storage. A minimized room can receive
+  a request from the library. Personal playback uses the same background
+  audio handler as a room and cannot replace active shared listening.
+- Messages filters use the unread count and online state sent by the server.
+  Withheld presence never counts as online.
 
 [Glass](../lib/core/liquid.dart) clips background blur to a rounded shape,
 draws a diagonal tint, an edge highlight and a shallow reflection, then
 paints foreground content. The demo defaults use a 28-point radius and
-24-point blur. Repeated rows omit the filter. Press targets scale to 94%
-over 140 ms and restore on release or cancellation. The sky uses three
+24-point blur. Repeated rows omit the filter. Press targets compress to 95.5%
+with a damped spring (mass 1, stiffness 460, damping 29). Reversing
+direction preserves velocity on release or cancellation. The sky uses three
 moving lights on a 14-second cycle and a still setting in Appearance.
 The first opening targets 2.45 seconds and a restored session targets
 850 ms. Slow frames can extend the opening to keep the particles visible.
@@ -62,7 +87,7 @@ with VoiceOver, large text, keyboard dismissal and interactive route pops.
 
 | Area | Integration |
 | --- | --- |
-| Navigation | Native tab bar, navigation bar, toolbar, route observer and SF Symbols |
+| Navigation | Journal-style Flutter tab rails, native navigation bar, toolbar, route observer and SF Symbols |
 | Account, appearance and access | Date picker, color picker, stepper, segmented control and toggles |
 | Discovery and media | Search bar, search scaffold, button group, menu and slider |
 | Actions and status | Button, activity indicator, progress view, action sheet alert and help sheet |
