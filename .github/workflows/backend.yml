@@ -9,6 +9,8 @@ on:
       - tools/test_check_auth.py
       - tools/configure_ios_signin.py
       - tools/test_configure_ios_signin.py
+      - tools/test_internal_configuration.py
+      - tools/android/configure_internal.py
       - supabase/**
   workflow_dispatch:
   pull_request:
@@ -19,6 +21,8 @@ on:
       - tools/test_check_auth.py
       - tools/configure_ios_signin.py
       - tools/test_configure_ios_signin.py
+      - tools/test_internal_configuration.py
+      - tools/android/configure_internal.py
       - supabase/**
 
 permissions:
