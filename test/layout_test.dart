@@ -106,6 +106,16 @@ Widget layout({bool home = true, double scale = 1}) {
         brightness: Brightness.dark,
         primaryColor: cyan,
       ),
+      builder: (context, child) => RepaintBoundary(
+        key: frame,
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: true,
+            textScaler: TextScaler.linear(scale),
+          ),
+          child: child!,
+        ),
+      ),
       home: Builder(
         builder: (context) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
@@ -114,7 +124,6 @@ Widget layout({bool home = true, double scale = 1}) {
             padding: const EdgeInsets.only(top: 28, bottom: 12),
           ),
           child: RepaintBoundary(
-            key: frame,
             child: DefaultTextStyle.merge(
               style: TextStyle(
                 fontFamily: capture ? 'Review Sans' : null,
@@ -176,7 +185,7 @@ void main() {
       await snapshot(tester, 'home');
       var edited = false;
       for (final tab in [1, 2, 3, 4, 2]) {
-        await tester.tap(find.byIcon(CenteredNav.entries[tab].$1).last);
+        await tester.tap(find.byKey(ValueKey('nav-$tab')).last);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await snapshot(
@@ -193,15 +202,11 @@ void main() {
             await tester.pumpAndSettle();
           }
           expect(title.text, 'Friday club');
+          await tester.tap(find.byIcon(CupertinoIcons.xmark_circle_fill).first);
+          await tester.pumpAndSettle();
         }
       }
-      expect(
-        tester
-            .widget<CupertinoTextField>(find.byType(CupertinoTextField).first)
-            .controller!
-            .text,
-        'Friday club',
-      );
+      expect(find.text('Create a room'), findsNothing);
     },
   );
   for (final viewport in const [

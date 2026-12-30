@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 // The plugin reads this inherited theme to configure native tab brightness.
 // ignore: deprecated_member_use
@@ -27,6 +28,8 @@ import 'features/rooms/room_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await lg.LiquidGlassWidgets.initialize();
+  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
   unawaited(restoreAppearance());
   final resumeGoogle = await restoreGoogleLaunch();
   SupabaseClient? client;
@@ -36,10 +39,15 @@ Future<void> main() async {
     /* Show a safe configuration error in the welcome screen. */
   }
   runApp(
-    ProviderScope(
-      child: MosaicApp(
-        client: client,
-        resumeGoogle: resumeGoogle && client != null,
+    lg.LiquidGlassWidgets.wrap(
+      adaptiveQuality: true,
+      theme: const lg.GlassThemeData.ios27(),
+      brightnessResolver: (_) => Brightness.dark,
+      child: ProviderScope(
+        child: MosaicApp(
+          client: client,
+          resumeGoogle: resumeGoogle && client != null,
+        ),
       ),
     ),
   );
@@ -423,7 +431,66 @@ class _HomeLayoutState extends ConsumerState<HomeLayout> {
   int index = 0;
   final seen = {0};
   final offsets = List<double>.filled(5, 0);
+  final draft = RoomDraft();
+  bool showingCreate = false;
+  Future<void> createRoom([lg.GlassMorphAnchor? anchor]) async {
+    if (showingCreate) return;
+    showingCreate = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    HapticFeedback.lightImpact();
+    try {
+      Widget form(BuildContext c) => DefaultTextStyle(
+        style: bodyText,
+        child: CupertinoTheme(
+          data: CupertinoTheme.of(context),
+          child: CreateTab(draft: draft),
+        ),
+      );
+      final id = MediaQuery.disableAnimationsOf(context)
+          ? await showCupertinoModalPopup<String>(
+              context: context,
+              builder: (ctx) => SafeArea(
+                top: true,
+                bottom: false,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: FractionallySizedBox(
+                    heightFactor: .94,
+                    widthFactor: 1,
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(34),
+                      ),
+                      child: ColoredBox(color: ink, child: form(ctx)),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : await lg.GlassModalSheet.show<String>(
+              context: context,
+              morphFrom: anchor,
+              detents: {lg.GlassSheetDetent.large},
+              initialState: lg.GlassSheetState.full,
+              expandedColor: ink,
+              expandedDarkColor: ink,
+              barrierLabel: 'Close room creation',
+              builder: form,
+            );
+      if (id != null && mounted) {
+        select(0);
+        await openRoom(context, id);
+      }
+    } finally {
+      showingCreate = false;
+    }
+  }
+
   void select(int i) {
+    if (i == 2) {
+      unawaited(createRoom());
+      return;
+    }
     if (i == index) return;
     FocusManager.instance.primaryFocus?.unfocus();
     HapticFeedback.selectionClick();
@@ -459,32 +526,45 @@ class _HomeLayoutState extends ConsumerState<HomeLayout> {
               else
                 TickerMode(
                   enabled: index == i,
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (n) {
-                      if (n.depth == 0 &&
-                          n.metrics.axis == Axis.vertical &&
-                          index == i) {
-                        final next = n.metrics.pixels.clamp(0.0, 90.0);
-                        if ((offsets[i] - next).abs() > 1) {
-                          setState(() => offsets[i] = next);
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: index == i ? 1.0 : 0.0, begin: 0.0),
+                    duration: Duration(
+                      milliseconds: MediaQuery.disableAnimationsOf(context)
+                          ? 0
+                          : 340,
+                    ),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, v, child) => Transform.translate(
+                      offset: Offset(0, (1 - v) * 10),
+                      child: Opacity(opacity: .55 + .45 * v, child: child),
+                    ),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (n) {
+                        if (n.depth == 0 &&
+                            n.metrics.axis == Axis.vertical &&
+                            index == i) {
+                          final next = n.metrics.pixels.clamp(0.0, 90.0);
+                          if ((offsets[i] - next).abs() > 1) {
+                            setState(() => offsets[i] = next);
+                          }
                         }
-                      }
-                      return false;
-                    },
-                    child: switch (i) {
-                      0 || 1 => DirectoryTab(
-                        account: a,
-                        explore: i == 1,
-                        openTab: select,
-                      ),
-                      2 => CreateTab(onCreated: () => select(0)),
-                      3 => const MessagesTab(),
-                      _ => ProfileTab(
-                        account: a,
-                        onLogout: widget.onLogout,
-                        onRefresh: widget.onRefresh,
-                      ),
-                    },
+                        return false;
+                      },
+                      child: switch (i) {
+                        0 || 1 => DirectoryTab(
+                          account: a,
+                          explore: i == 1,
+                          openTab: select,
+                        ),
+                        2 => const SizedBox.shrink(),
+                        3 => const MessagesTab(),
+                        _ => ProfileTab(
+                          account: a,
+                          onLogout: widget.onLogout,
+                          onRefresh: widget.onRefresh,
+                        ),
+                      },
+                    ),
                   ),
                 ),
           ],
@@ -617,10 +697,14 @@ class _HomeLayoutState extends ConsumerState<HomeLayout> {
             ),
           ),
           Positioned(
-            left: 20 + padding.left,
-            right: 20 + padding.right,
+            left: 14 + padding.left,
+            right: 14 + padding.right,
             bottom: bottom,
-            child: CenteredNav(index: index, onSelect: select),
+            child: CenteredNav(
+              index: index,
+              onSelect: select,
+              onCreate: createRoom,
+            ),
           ),
         ],
       ],
@@ -628,10 +712,17 @@ class _HomeLayoutState extends ConsumerState<HomeLayout> {
   }
 }
 
+// Tab rail and separate morph trigger adapted from Trading Journal ecf1bd0.
 class CenteredNav extends StatelessWidget {
-  const CenteredNav({super.key, required this.index, required this.onSelect});
+  const CenteredNav({
+    super.key,
+    required this.index,
+    required this.onSelect,
+    this.onCreate,
+  });
   final int index;
   final ValueChanged<int> onSelect;
+  final ValueChanged<lg.GlassMorphAnchor>? onCreate;
   static const entries = [
     (CupertinoIcons.house_fill, 'Home'),
     (CupertinoIcons.compass, 'Explore'),
@@ -639,138 +730,113 @@ class CenteredNav extends StatelessWidget {
     (CupertinoIcons.bubble_left_bubble_right_fill, 'Messages'),
     (CupertinoIcons.person_fill, 'Profile'),
   ];
+  static const order = [0, 1, 3, 4];
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.disableAnimationsOf(context);
+    final selected = order.indexOf(index);
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
+        constraints: const BoxConstraints(maxWidth: 510),
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: reduced ? 1 : 0, end: 1),
           duration: Duration(milliseconds: reduced ? 0 : 650),
           curve: Curves.easeOutBack,
           builder: (_, v, child) => Transform.translate(
-            offset: Offset(0, 75 * (1 - v)),
+            offset: Offset(0, 85 * (1 - v)),
             child: child,
           ),
-          child: nativeGlass
-              ? material.Theme(
-                  data: material.ThemeData.dark(),
-                  child: ng.LiquidGlassTabBar(
-                    items: const [
-                      ng.LiquidGlassTabItem(
-                        label: 'Home',
-                        icon: ng.NativeLiquidGlassIcon.sfSymbol('house.fill'),
-                      ),
-                      ng.LiquidGlassTabItem(
-                        label: 'Explore',
-                        icon: ng.NativeLiquidGlassIcon.sfSymbol('safari'),
-                      ),
-                      ng.LiquidGlassTabItem(
-                        label: 'Create',
-                        icon: ng.NativeLiquidGlassIcon.sfSymbol(
-                          'plus.circle.fill',
-                        ),
-                      ),
-                      ng.LiquidGlassTabItem(
-                        label: 'Messages',
-                        icon: ng.NativeLiquidGlassIcon.sfSymbol(
-                          'bubble.left.and.bubble.right.fill',
-                        ),
-                      ),
-                      ng.LiquidGlassTabItem(
-                        label: 'Profile',
-                        icon: ng.NativeLiquidGlassIcon.sfSymbol('person.fill'),
-                      ),
-                    ],
-                    showLabels: false,
-                    selectedItemColor: cyan,
-                    currentIndex: index,
-                    onTabSelected: onSelect,
-                  ),
-                )
-              : Glass(
-                  radius: 34,
-                  blur: 30,
-                  padding: const EdgeInsets.all(6),
-                  child: SizedBox(
-                    height: 56,
-                    child: LayoutBuilder(
-                      builder: (_, box) {
-                        final width = box.maxWidth / entries.length;
-                        return Stack(
-                          children: [
-                            ng.SpringBuilder(
-                              value: index.toDouble(),
-                              spring: ng.LiquidGlassSpring.snappy(
-                                duration: const Duration(milliseconds: 380),
+          child: material.Theme(
+            data: material.ThemeData.dark(),
+            child: LayoutBuilder(
+              builder: (context, b) {
+                final labels =
+                    b.maxWidth >= 338 &&
+                    MediaQuery.textScalerOf(context).scale(11) < 13;
+                final size = b.maxWidth < 303 ? 54.0 : 60.0;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: lg.GlassTabBar.bottom(
+                        tabs: [
+                          for (final i in order)
+                            lg.GlassTab(
+                              icon: Icon(
+                                entries[i].$1,
+                                key: ValueKey('nav-$i'),
                               ),
-                              builder: (_, value, child) => Positioned(
-                                left: (value * width).clamp(
-                                  -3.0,
-                                  box.maxWidth - width + 3,
-                                ),
-                                top: 0,
-                                bottom: 0,
-                                width: width,
-                                child: child!,
-                              ),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(28),
-                                  color: const Color(0x33FFFFFF),
-                                  border: Border.all(
-                                    color: const Color(0x55FFFFFF),
-                                  ),
-                                ),
-                              ),
+                              label: labels ? entries[i].$2 : null,
+                              semanticLabel: entries[i].$2,
                             ),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final (i, e) in entries.indexed)
-                                  Expanded(
-                                    child: Semantics(
-                                      selected: index == i,
-                                      child: Press(
-                                        haptic: false,
-                                        label: e.$2,
-                                        onTap: () => onSelect(i),
-                                        child: Center(
-                                          child: i == 2
-                                              ? Container(
-                                                  height: 44,
-                                                  width: 44,
-                                                  decoration:
-                                                      const BoxDecoration(
-                                                        shape: BoxShape.circle,
-                                                        color: cyan,
-                                                      ),
-                                                  child: Icon(
-                                                    e.$1,
-                                                    size: 25,
-                                                    color: ink,
-                                                  ),
-                                                )
-                                              : Icon(
-                                                  e.$1,
-                                                  size: 24,
-                                                  color: index == i
-                                                      ? snow
-                                                      : dim,
-                                                ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                        ],
+                        selectedIndex: selected < 0 ? 0 : selected,
+                        onTabSelected: (i) => onSelect(order[i]),
+                        horizontalPadding: 0,
+                        verticalPadding: 0,
+                        adaptiveBrightness: false,
+                        iconSize: 23,
+                        labelFontSize: 10,
+                        iconLabelSpacing: 3,
+                        barHeight: 60,
+                        selectedIconColor: cyan,
+                        selectedLabelColor: cyan,
+                        selectedLabelStyle: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        unselectedLabelStyle: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        unselectedIconColor: snow,
+                        unselectedLabelColor: snow,
+                        quality: reduced ? lg.GlassQuality.minimal : null,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    lg.GlassMorphTrigger(
+                      builder: (_, anchor) => DecoratedBox(
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0xff64ebff),
+                              Color(0xff0099f4),
+                              Color(0xff003dc7),
+                            ],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Color(0x440070dd),
+                              blurRadius: 16,
+                              offset: Offset(0, 7),
                             ),
                           ],
-                        );
-                      },
+                        ),
+                        child: lg.GlassButton(
+                          icon: const Icon(
+                            CupertinoIcons.plus,
+                            key: ValueKey('nav-2'),
+                            size: 28,
+                            color: snow,
+                          ),
+                          label: 'Create Room',
+                          width: size,
+                          height: size,
+                          quality: reduced ? lg.GlassQuality.minimal : null,
+                          onTap: () => onCreate == null
+                              ? onSelect(2)
+                              : onCreate!(anchor),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       ),
     );

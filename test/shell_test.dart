@@ -59,8 +59,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final icon in CenteredNav.entries) {
-      await tester.tap(find.byIcon(icon.$1));
+    for (var i = 0; i < CenteredNav.entries.length; i++) {
+      await tester.tap(find.byKey(ValueKey('nav-$i')).last);
       await tester.pumpAndSettle();
     }
     expect(taps, [0, 1, 2, 3, 4]);

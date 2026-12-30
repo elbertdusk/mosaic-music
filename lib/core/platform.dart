@@ -9,6 +9,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -60,7 +61,28 @@ class _AuthVault extends LocalStorage implements GotrueAsyncStorage {
 
 const _devHost = 'https://axtmeyundmvaunyfxkjt.supabase.co';
 const _devStorage = 'mosaic.dev.publishable';
-const allowDebugSetup = kDebugMode && _url == '' && _key == '';
+// Only a signed internal package may target the development host in AOT mode.
+const internalDistribution = bool.fromEnvironment('MOSAIC_INTERNAL');
+String? _bundledClient;
+
+({String key, String web}) parseMobileSettings(String json) {
+  final config = jsonDecode(json);
+  if (config is! Map ||
+      config.length != 2 ||
+      config['SUPABASE_PUBLISHABLE_KEY'] is! String ||
+      !isPublishableKey(config['SUPABASE_PUBLISHABLE_KEY']) ||
+      config['GOOGLE_WEB_CLIENT_ID'] is! String ||
+      !validGoogleClient(config['GOOGLE_WEB_CLIENT_ID'])) {
+    throw const GoogleSetupRequired();
+  }
+  return (
+    key: config['SUPABASE_PUBLISHABLE_KEY'] as String,
+    web: config['GOOGLE_WEB_CLIENT_ID'] as String,
+  );
+}
+
+const allowDebugSetup =
+    kDebugMode && !internalDistribution && _url == '' && _key == '';
 
 bool isPublishableKey(String value) =>
     RegExp(r'^sb_publishable_[A-Za-z0-9_-]{20,128}$').hasMatch(value);
@@ -104,6 +126,13 @@ Future<SupabaseClient> connectDevelopment(String value) async {
 
 Future<SupabaseClient?> initializePlatform() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (internalDistribution && Platform.isAndroid) {
+    final config = parseMobileSettings(
+      await rootBundle.loadString('mosaic.mobile.json', cache: false),
+    );
+    _bundledClient = config.web;
+    return _initialize(_devHost, config.key);
+  }
   if (allowDebugSetup) {
     final saved = await _storage.read(key: _devStorage);
     if (saved == null || !isPublishableKey(saved)) return null;
@@ -117,7 +146,11 @@ Future<SupabaseClient> _initialize(String url, String key) async {
   if (uri == null ||
       !isPublishableKey(key) ||
       !RegExp(r'^https://[a-z0-9]{20}\.supabase\.co$').hasMatch(url) ||
-      (kReleaseMode && url == _devHost)) {
+      (kReleaseMode &&
+          url == _devHost &&
+          !(internalDistribution &&
+              Platform.isAndroid &&
+              _bundledClient != null))) {
     throw StateError('Invalid Mosaic backend configuration.');
   }
   final vault = _AuthVault('mosaic.${uri.host}');
@@ -179,6 +212,7 @@ Future<void> finishGoogleLaunch() async {
 const _googleDevClient = 'mosaic.dev.google.web';
 
 Future<String> configuredGoogleWebClient() async {
+  if (_bundledClient != null) return _bundledClient!;
   if (!allowDebugSetup || googleWebClient.isNotEmpty) return googleWebClient;
   return await _storage.read(key: _googleDevClient) ?? '';
 }

@@ -386,17 +386,40 @@ class RoomLine extends StatelessWidget {
   );
 }
 
+class RoomDraft {
+  String title = '',
+      capacity = '8',
+      lifetime = 'temporary',
+      visibility = 'private';
+  void reset() {
+    title = '';
+    capacity = '8';
+    lifetime = 'temporary';
+    visibility = 'private';
+  }
+}
+
 class CreateTab extends ConsumerStatefulWidget {
-  const CreateTab({super.key, required this.onCreated});
-  final VoidCallback onCreated;
+  const CreateTab({super.key, required this.draft});
+  final RoomDraft draft;
   @override
   ConsumerState<CreateTab> createState() => _CreateState();
 }
 
 class _CreateState extends ConsumerState<CreateTab> {
-  final title = TextEditingController(),
-      capacity = TextEditingController(text: '8');
-  String lifetime = 'temporary', visibility = 'private';
+  late final title = TextEditingController(text: widget.draft.title),
+      capacity = TextEditingController(text: widget.draft.capacity);
+  String get lifetime => widget.draft.lifetime;
+  set lifetime(String value) => widget.draft.lifetime = value;
+  String get visibility => widget.draft.visibility;
+  set visibility(String value) => widget.draft.visibility = value;
+  @override
+  void initState() {
+    super.initState();
+    title.addListener(() => widget.draft.title = title.text);
+    capacity.addListener(() => widget.draft.capacity = capacity.text);
+  }
+
   bool busy = false;
   @override
   void dispose() {
@@ -434,10 +457,9 @@ class _CreateState extends ConsumerState<CreateTab> {
         },
       );
       if (!mounted) return;
-      title.clear();
+      widget.draft.reset();
       ref.invalidate(directoryProvider);
-      widget.onCreated();
-      await openRoom(context, id);
+      Navigator.of(context).pop(id as String);
     } catch (e) {
       if (mounted) await notice(context, friendly(e));
     } finally {
@@ -446,157 +468,187 @@ class _CreateState extends ConsumerState<CreateTab> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: pageInsets(context),
-    children: [
-      const Text('Create a room', style: heading),
-      const SizedBox(height: 20),
-      Glass(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => PopScope(
+    canPop: !busy,
+    child: ListView(
+      shrinkWrap: true,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: EdgeInsets.fromLTRB(
+        20,
+        24,
+        20,
+        36 +
+            MediaQuery.viewInsetsOf(context).bottom +
+            MediaQuery.paddingOf(context).bottom,
+      ),
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Icon(
-                  visibility == 'private'
-                      ? CupertinoIcons.lock_fill
-                      : CupertinoIcons.globe,
-                  color: snow,
-                  size: 19,
+            const Expanded(child: Text('Create a room', style: heading)),
+            Press(
+              label: 'Close',
+              onTap: busy ? null : () => Navigator.pop(context),
+              child: const Center(
+                child: Icon(
+                  CupertinoIcons.xmark_circle_fill,
+                  color: dim,
+                  size: 29,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${visibility[0].toUpperCase()}${visibility.substring(1)} · $lifetime',
-                    style: bodyText.copyWith(fontSize: 15),
-                  ),
-                ),
-              ],
-            ),
-            const SoundOrbit(height: 96),
-            Field(title, 'Room name', maxLength: 80),
-          ],
-        ),
-      ),
-      const Section('Lifetime'),
-      GlassSegments<String>(
-        groupValue: lifetime,
-        children: const {
-          'temporary': Text('Temporary'),
-          'permanent': Text('Permanent'),
-        },
-        onValueChanged: (v) => setState(() => lifetime = v ?? lifetime),
-      ),
-      const SizedBox(height: 10),
-      Text(
-        lifetime == 'temporary'
-            ? 'Closes and clears its history when you leave. Minimizing keeps it open.'
-            : 'Members and chat stay between sessions. Admins can start sessions too.',
-        style: caption,
-      ),
-      Row(
-        children: [
-          const Expanded(child: Section('Who can join?')),
-          Builder(
-            builder: (ctx) => Press(
-              label: 'Room visibility help',
-              onTap: () => roomHelp(ctx),
-              child: const Icon(
-                CupertinoIcons.info_circle,
-                color: snow,
-                size: 21,
               ),
             ),
-          ),
-        ],
-      ),
-      for (final entry in const {
-        'private': 'Only invited people',
-        'unlisted': 'Anyone with the room ID',
-        'public': 'Everyone in Explore',
-      }.entries)
-        LineItem(
-          entry.key[0].toUpperCase() + entry.key.substring(1),
-          detail: entry.value,
-          trailing: Icon(
-            visibility == entry.key
-                ? CupertinoIcons.checkmark_circle_fill
-                : CupertinoIcons.circle,
-            color: visibility == entry.key ? cyan : dim,
-          ),
-          onTap: () => setState(() => visibility = entry.key),
+          ],
         ),
-      const Section('Participant limit'),
-      Row(
-        children: [
-          Expanded(
-            child: Field(
-              capacity,
-              'Capacity',
-              type: TextInputType.number,
-              maxLength: 10,
-            ),
+        const SizedBox(height: 20),
+        Glass(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    visibility == 'private'
+                        ? CupertinoIcons.lock_fill
+                        : CupertinoIcons.globe,
+                    color: snow,
+                    size: 19,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${visibility[0].toUpperCase()}${visibility.substring(1)} · $lifetime',
+                      style: bodyText.copyWith(fontSize: 15),
+                    ),
+                  ),
+                ],
+              ),
+              const SoundOrbit(height: 96),
+              Field(title, 'Room name', maxLength: 80),
+            ],
           ),
-          const SizedBox(width: 12),
-          ValueListenableBuilder<TextEditingValue>(
-            valueListenable: capacity,
-            builder: (_, text, _) {
-              final count = (int.tryParse(text.text) ?? 1).clamp(1, 2147483647);
-              void change(num value) =>
-                  capacity.text = value.round().toString();
-              if (nativeGlass) {
-                return ng.LiquidGlassStepper(
-                  value: count.toDouble(),
-                  min: 1,
-                  max: 2147483647,
-                  onChanged: change,
-                  color: cyan,
-                );
-              }
-              return Glass(
-                radius: 24,
-                blur: 14,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Press(
-                      label: 'Decrease capacity',
-                      onTap: count > 1 ? () => change(count - 1) : null,
-                      child: const Icon(
-                        CupertinoIcons.minus,
-                        color: snow,
-                        size: 20,
-                      ),
-                    ),
-                    Press(
-                      label: 'Increase capacity',
-                      onTap: count < 2147483647
-                          ? () => change(count + 1)
-                          : null,
-                      child: const Icon(
-                        CupertinoIcons.plus,
-                        color: snow,
-                        size: 20,
-                      ),
-                    ),
-                  ],
+        ),
+        const Section('Lifetime'),
+        GlassSegments<String>(
+          groupValue: lifetime,
+          children: const {
+            'temporary': Text('Temporary'),
+            'permanent': Text('Permanent'),
+          },
+          onValueChanged: (v) => setState(() => lifetime = v ?? lifetime),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          lifetime == 'temporary'
+              ? 'Closes and clears its history when you leave. Minimizing keeps it open.'
+              : 'Members and chat stay between sessions. Admins can start sessions too.',
+          style: caption,
+        ),
+        Row(
+          children: [
+            const Expanded(child: Section('Who can join?')),
+            Builder(
+              builder: (ctx) => Press(
+                label: 'Room visibility help',
+                onTap: () => roomHelp(ctx),
+                child: const Icon(
+                  CupertinoIcons.info_circle,
+                  color: snow,
+                  size: 21,
                 ),
-              );
-            },
+              ),
+            ),
+          ],
+        ),
+        for (final entry in const {
+          'private': 'Only invited people',
+          'unlisted': 'Anyone with the room ID',
+          'public': 'Everyone in Explore',
+        }.entries)
+          LineItem(
+            entry.key[0].toUpperCase() + entry.key.substring(1),
+            detail: entry.value,
+            trailing: Icon(
+              visibility == entry.key
+                  ? CupertinoIcons.checkmark_circle_fill
+                  : CupertinoIcons.circle,
+              color: visibility == entry.key ? cyan : dim,
+            ),
+            onTap: () => setState(() => visibility = entry.key),
           ),
-        ],
-      ),
-      const SizedBox(height: 12),
-      const Text(
-        'Includes you. Voice and playback may have additional provider limits.',
-        style: caption,
-      ),
-      const SizedBox(height: 26),
-      Pill(
-        label: busy ? 'Starting…' : 'Start room',
-        onPressed: busy ? null : create,
-      ),
-    ],
+        const Section('Participant limit'),
+        Row(
+          children: [
+            Expanded(
+              child: Field(
+                capacity,
+                'Capacity',
+                type: TextInputType.number,
+                maxLength: 10,
+              ),
+            ),
+            const SizedBox(width: 12),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: capacity,
+              builder: (_, text, _) {
+                final count = (int.tryParse(text.text) ?? 1).clamp(
+                  1,
+                  2147483647,
+                );
+                void change(num value) =>
+                    capacity.text = value.round().toString();
+                if (nativeGlass) {
+                  return ng.LiquidGlassStepper(
+                    value: count.toDouble(),
+                    min: 1,
+                    max: 2147483647,
+                    onChanged: change,
+                    color: cyan,
+                  );
+                }
+                return Glass(
+                  radius: 24,
+                  blur: 14,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Press(
+                        label: 'Decrease capacity',
+                        onTap: count > 1 ? () => change(count - 1) : null,
+                        child: const Icon(
+                          CupertinoIcons.minus,
+                          color: snow,
+                          size: 20,
+                        ),
+                      ),
+                      Press(
+                        label: 'Increase capacity',
+                        onTap: count < 2147483647
+                            ? () => change(count + 1)
+                            : null,
+                        child: const Icon(
+                          CupertinoIcons.plus,
+                          color: snow,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Includes you. Voice and playback may have additional provider limits.',
+          style: caption,
+        ),
+        const SizedBox(height: 26),
+        Pill(
+          label: busy ? 'Starting…' : 'Start room',
+          onPressed: busy ? null : create,
+        ),
+      ],
+    ),
   );
 }

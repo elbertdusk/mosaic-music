@@ -38,7 +38,10 @@ android {
     // Android supplies a local debug key. Never reuse it for distribution.
     buildTypes {
         release {
-            signingConfig = null
+            // This developer-only ARM build is verified and re-signed privately.
+            signingConfig = if (providers.gradleProperty("mosaicInternal").orNull == "true") {
+                signingConfigs.getByName("debug")
+            } else null
         }
     }
 }

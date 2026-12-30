@@ -168,3 +168,93 @@ jobs:
           name: mosaic-android11-welcome
           path: ${{ runner.temp }}/mosaic-android11.png
           retention-days: 1
+
+  internal-arm:
+    if: github.event_name == 'push' && github.event.repository.visibility == 'public' && contains(github.event.head_commit.message, '[arm-build]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Flutter from the pinned official release
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build optimized ARM template without cloud configuration
+        env:
+          ORG_GRADLE_PROJECT_mosaicCompat: 'true'
+          ORG_GRADLE_PROJECT_mosaicInternal: 'true'
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --no-pub --target-platform android-arm,android-arm64 --dart-define=MOSAIC_INTERNAL=true
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='app.elbertdusk.mosaic'"
+      # Optional transfer for workspaces with a 32 MiB limit per artifact.
+      - name: Prepare bounded APK parts for verification
+        run: |
+          mkdir transfer
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          sha256sum "$apk" | cut -d' ' -f1 > transfer/sha256
+          gzip -n -6 -c "$apk" | split --bytes=28M -d - transfer/part
+          test ! -f transfer/part06
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part00') != ''
+        with:
+          name: mosaic-arm-part00
+          compression-level: 0
+          path: |
+            transfer/part00
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part01') != ''
+        with:
+          name: mosaic-arm-part01
+          compression-level: 0
+          path: |
+            transfer/part01
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part02') != ''
+        with:
+          name: mosaic-arm-part02
+          compression-level: 0
+          path: |
+            transfer/part02
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part03') != ''
+        with:
+          name: mosaic-arm-part03
+          compression-level: 0
+          path: |
+            transfer/part03
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part04') != ''
+        with:
+          name: mosaic-arm-part04
+          compression-level: 0
+          path: |
+            transfer/part04
+            transfer/sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('transfer/part05') != ''
+        with:
+          name: mosaic-arm-part05
+          compression-level: 0
+          path: |
+            transfer/part05
+            transfer/sha256
+          retention-days: 1

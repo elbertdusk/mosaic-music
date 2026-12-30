@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,20 @@ import 'package:mosaic/main.dart';
 void main() {
   final fixture = 'sb_publishable_${'x' * 24}';
 
+  test('internal builds accept only the two public mobile settings', () {
+    final sample = {
+      'GOOGLE_WEB_CLIENT_ID': '1-web.apps.googleusercontent.com',
+      'SUPABASE_PUBLISHABLE_KEY': fixture,
+    };
+    expect(parseMobileSettings(jsonEncode(sample)).key, fixture);
+    for (final invalid in [
+      {...sample, 'private': 'never'},
+      {...sample, 'SUPABASE_PUBLISHABLE_KEY': 'bad'},
+      {},
+    ]) {
+      expect(() => parseMobileSettings(jsonEncode(invalid)), throwsA(anything));
+    }
+  });
   test('invalid or privileged config never leaves the device', () async {
     final network = MockClient((_) async => fail('Unexpected request'));
     for (final value in [
