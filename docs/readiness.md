@@ -1,6 +1,6 @@
 # Mosaic development readiness
 
-Assessment date 2026-12-29 UTC. Scope covers the development backend,
+Assessment date 2026-12-30 UTC. Scope covers the development backend,
 Flutter application and reproducible native builds. The branch is
 [`setup/mosaic-flutter`](https://github.com/elbertdusk/mosaic-music/tree/setup/mosaic-flutter).
 The default branch was left at `05568c3`. No paid services were enabled.
@@ -28,12 +28,12 @@ Feature depth and production risk are assessed separately.
 | 6 | Multi-client contention | Pass | Three concurrent PostgreSQL tests cover the final seat, queue slot and speaker slot. |
 | 7 | Account, chat, safety and files | Pass | SQL suites cover privacy defaults, requests, expiry, edit rights, restricted forwarding, reviewer conflicts, storage isolation and notification blocks. |
 | 8 | Edge deployment parity | Pass | Five active handlers matched local deployed source files and gateway settings. |
-| 9 | Edge contract and failure handling | Pass | 23 Deno tests with synthetic providers passed, including rights and rotation gates. |
+| 9 | Edge contract and failure handling | Pass | 24 Deno tests with synthetic providers passed, including rights and rotation gates. |
 | 10 | Worker scheduling and dispatch guards | Pass | Simulated extension tests verify inactive defaults, eligibility filtering, event shapes and duplicate protection. |
-| 11 | Configuration and repository checks | Pass | Five authentication and iOS client setup checks, six Firebase configuration tests, actionlint and redacted Gitleaks scans passed. |
+| 11 | Configuration and repository checks | Pass | Seven authentication, iOS client and internal packaging checks, six Firebase configuration tests, actionlint and redacted Gitleaks scans passed. |
 | 12 | Native toolchain and dependency lock | Pass | Flutter 3.50.4, Dart 3.14.4 and the committed dependency lock resolved on hosted runners. Android uses Java 21. |
-| 13 | Flutter static analysis and automated tests | Pass | On Android, 28 tests passed, including Android configuration checks, the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
-| 14 | Android debug target | Pass | 0.2.1+4 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
+| 13 | Flutter static analysis and automated tests | Pass | On Android, 32 tests passed, including Android configuration checks, the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
+| 14 | Android debug target | Pass | 0.3.0+5 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
 | 15 | iOS compile target | Pass | Xcode 26.6 produced the unsigned iPhoneOS app and CI verified its bundle ID. |
 | 16 | Google authentication on phones | Open | Match the APK package and SHA-1 to the Android OAuth client. Confirm Web ID, iOS client, test user and Supabase audiences. Verify system selection, session exchange, recovery, logout and resume on both platforms. |
 | 17 | Hosted app with two identities | Open | Exercise actual Realtime delivery, social privacy, storage isolation and multi-activity rooms with two test users. |
@@ -45,6 +45,71 @@ Feature depth and production risk are assessed separately.
 | 23 | Security and safeguarding | Open | Review minors, staff access, abuse response, account recovery, uploads, third-party content and data retention before public onboarding. |
 | 24 | Device quality and feature coverage | Open | Verify original artwork, accessibility, frame times, audio routes and load. Complete outstanding rich messaging and media work in the [module inventory](../supabase/MODULES.md). |
 | 25 | Distribution | Open | Release signing, provisioning, production isolation, App Store login compliance, platform disclosures and store review have not been completed. |
+
+## 0.3.0 internal build
+
+The application now uses four persistent destinations and a separate room
+creation sheet. Record artwork, the spring interaction, the room rail,
+message filters and music library share the [design system](design.md).
+The private Android download reads the public Web client ID and publishable
+key before sign-in. It keeps the same account picker and fresh nonce.
+No user should have to configure a client or paste a key into this package.
+
+- [Android](https://github.com/elbertdusk/mosaic-music/actions/runs/52734615924)
+  at `d8581af` compiled the debug and optimized Android ARM targets.
+  All 32 Flutter tests passed, including normal-motion sheet presentation
+  and dismissal, compact navigation, saved draft restoration, message filters
+  and protected library serialization. Tests use synthetic identities.
+  The analyzer reported 20 informational items, including bracing suggestions,
+  a context check and deprecated Firebase token APIs. The build treats
+  analyzer warnings and errors as fatal.
+- An Android 11 emulator installed the CI debug APK, captured Welcome,
+  reused the existing process and activity on launcher return and matched
+  the displayed package and SHA-1 to the installed signing certificate.
+  The emulator used a different signer and CPU architecture from the
+  configured ARM download. This is a lifecycle test without Google login.
+- [iOS](https://github.com/elbertdusk/mosaic-music/actions/runs/52734616101)
+  passed 32 Flutter tests and compiled the unsigned iPhoneOS application
+  with Xcode 26.6. The workflow checked its bundle identifier. Device
+  provisioning, 120 Hz measurements, Google login and APNs remain open.
+- The private Android 0.3.0+5 download supports ARMv7 and ARM64. It uses
+  the same workspace development signer as the previous 0.2.1 ARM build.
+  The public CI template SHA-256 was
+  `22aae236d529ab0b3d981b134e74e75bf80047051c9453ccbf53c60e5362b552`.
+  All 427 original payload entries and compression methods matched after
+  adding public client configuration and signing privately. Verified the
+  final signature against Android APIs 24, 28, 30, 35 and 36. The private
+  49,678,080-byte file and the uploaded copy both have SHA-256
+  `f20347b7f1b35b0dac7d2464b3bc0d1c50b9724b3bbab24789b74a7daf74c2a8`.
+  Neither the signing key nor client settings were committed. Public client
+  identifiers remain recoverable from any configured mobile package.
+- [Packaging tests](https://github.com/elbertdusk/mosaic-music/actions/runs/52735606815)
+  passed in CI alongside the backend checks. The local actionlint check and
+  redacted source and history scans also passed.
+- [Backend workflow](https://github.com/elbertdusk/mosaic-music/actions/runs/52734615953)
+  passed for the new media checks. Both `mosaic-media` and `mosaic-playback`
+  were updated to version 2 on development with gateway JWT checks intact.
+  Read-back matched all five application handlers. The retired diagnostic
+  stub still returns HTTP 410. The worker uses its separate shared credential.
+- Names and versions of all 18 development migrations matched Git. The six
+  hosted read-only checks passed. No hosted migration, reset, cleanup or
+  new database object was needed. All 13 local rollback suites passed on a
+  disposable database, including three additional concurrency scenarios and
+  simulated scheduler and dispatch checks.
+- The public key matched the development project. A read-only existence
+  check showed at least one account with a Google identity and recent
+  sign-in. It cannot identify the OAuth client or app version used.
+  A proxy denied the local HTTP connection to Auth settings. No new
+  end-to-end sign-in or public Google audience was verified. Both native
+  Firebase files were unavailable in this workspace and the Drive search.
+- Catalogue and playback tests use synthetic responses. The Edge checks
+  require separate explicit authorization for personal and shared listening.
+  This release grants no new rights. Music remains gated until the provider
+  terms, attribution, per-recording permission and real device behavior are
+  verified. Keep LiveKit disabled until the previous pair is revoked.
+- Remaining product scope is tracked by activity in [MODULES](../supabase/MODULES.md).
+  Release signing, real-device testing and external service approval remain
+  open. The 15/25 count measures development checks only.
 
 ## Verification evidence
 
