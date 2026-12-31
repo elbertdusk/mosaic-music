@@ -146,7 +146,15 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
 
   Future<void> command(RowData item, String action, {int? at}) =>
       perform(() async {
-        await api.command(item, action, position: at);
+        final gateway = api;
+        final updated = await gateway.command(item, action, position: at);
+        if (mounted &&
+            action == 'play' &&
+            item['provider'] == 'audius' &&
+            _music.session != session &&
+            item['session_id'] == session) {
+          await _music.join(updated['item'] as RowData, gateway);
+        }
       });
 
   Future<void> watch(RowData item, {required bool sync}) async {
@@ -416,6 +424,18 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
                           : 'Shared listening is limited to tracks with verified rights.',
                       style: caption,
                     ),
+                    if (!youtube && results == null && search.text.isEmpty)
+                      for (final song in originalSongs.entries)
+                        LineItem(
+                          song.value.title,
+                          detail: 'Mosaic Studio',
+                          trailing: const Icon(
+                            CupertinoIcons.add_circled,
+                            color: cyan,
+                            semanticLabel: 'Add to queue',
+                          ),
+                          onTap: busy ? null : () => request(song.key),
+                        ),
                     if (results != null) ...[
                       if (results!.isEmpty)
                         const Empty('No matches. Try another search.'),
@@ -503,6 +523,7 @@ class _RoomMediaPanelState extends ConsumerState<RoomMediaPanel>
 
   String label(RowData row) =>
       row['media_label'] as String? ??
+      (youtube ? null : originalSongs[row['media_id']]?.title) ??
       _names["$source:${row['media_id']}"] ??
       "${youtube ? 'YouTube' : 'Music'} · ${row['media_id']}";
 

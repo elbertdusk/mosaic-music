@@ -16,6 +16,7 @@ import '../../core/orbit.dart';
 import '../../core/google_identity.dart';
 import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import '../../core/design.dart';
+import '../media/artist_portrait.dart';
 import '../../core/platform.dart';
 
 class _SetupDialog extends StatefulWidget {
@@ -764,6 +765,7 @@ class _OnboardingState extends State<Onboarding> {
                   for (final item in artists)
                     LineItem(
                       item['name'],
+                      leading: ArtistPortrait(item),
                       detail: '@${item['handle']}',
                       trailing: Icon(
                         chosen.containsKey(item['id'])

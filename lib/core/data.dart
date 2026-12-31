@@ -9,9 +9,56 @@ List<RowData> rows(dynamic data) => List<RowData>.from(data as List);
 final directoryProvider = FutureProvider.autoDispose<List<RowData>>(
   (ref) async => rows(await db.rpc('room_directory')),
 );
-final contactsProvider = FutureProvider.autoDispose<List<RowData>>(
-  (ref) async => rows(await db.rpc('contacts')),
-);
+List<RowData> threadPreviews(
+  List<RowData> people,
+  List<RowData> messages,
+  String actor,
+) {
+  final latest = <String, RowData>{};
+  for (final message in messages) {
+    final mine = message['sender_id'] == actor;
+    if (!mine && message['recipient_id'] != actor) continue;
+    final peer = mine ? message['recipient_id'] : message['sender_id'];
+    latest.putIfAbsent(peer as String, () => message);
+  }
+  return people.map((peer) {
+    final last = latest[peer['id']];
+    if (last == null ||
+        peer['last_sent'] == null ||
+        DateTime.parse(peer['last_sent']) != DateTime.parse(last['created_at']))
+      return peer;
+    final prefix = last['sender_id'] == actor ? 'You: ' : '';
+    final body = last['expires_at'] != null
+        ? 'Disappearing message'
+        : last['kind'] == 'text'
+        ? String.fromCharCodes(
+            (last['body'] as String)
+                .replaceAll(RegExp(r'\s+'), ' ')
+                .runes
+                .take(90),
+          )
+        : 'Attachment';
+    return {...peer, 'preview': '$prefix$body'};
+  }).toList();
+}
+
+final contactsProvider = FutureProvider.autoDispose<List<RowData>>((ref) async {
+  final actor = me;
+  final people = rows(await db.rpc('contacts'));
+  if (people.every((p) => p['last_sent'] == null)) return people;
+  try {
+    final recent = await db
+        .from('direct_messages')
+        .select('sender_id,recipient_id,created_at,body,expires_at,kind')
+        .or('sender_id.eq.$actor,recipient_id.eq.$actor')
+        .order('created_at', ascending: false)
+        .limit(120);
+    if (db.auth.currentUser?.id != actor) return [];
+    return threadPreviews(people, recent, actor);
+  } catch (_) {
+    return db.auth.currentUser?.id == actor ? people : <RowData>[];
+  }
+});
 final alertsProvider = FutureProvider.autoDispose<List<RowData>>(
   (ref) async => db
       .from('notifications')
@@ -58,17 +105,33 @@ class InboxUpdates {
         schema: 'public',
         table: table,
         callback: (_) {
-          timer?.cancel();
-          timer = Timer(const Duration(milliseconds: 160), refresh);
+          if (closed) return;
+          timer ??= Timer(const Duration(milliseconds: 160), () {
+            timer = null;
+            if (!closed) refresh();
+          });
         },
       );
     }
-    channel.subscribe();
+    channel.subscribe((status, _) {
+      if (closed) return;
+      fallback?.cancel();
+      if (status == RealtimeSubscribeStatus.subscribed) {
+        refresh();
+      } else {
+        fallback = Timer.periodic(const Duration(seconds: 30), (_) {
+          if (!closed) refresh();
+        });
+      }
+    });
   }
   final void Function() refresh;
-  Timer? timer;
+  bool closed = false;
+  Timer? timer, fallback;
   late final RealtimeChannel channel;
   void close() {
+    closed = true;
+    fallback?.cancel();
     timer?.cancel();
     unawaited(db.removeChannel(channel));
   }

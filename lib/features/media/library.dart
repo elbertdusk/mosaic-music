@@ -7,6 +7,7 @@ import '../../core/design.dart';
 import '../../core/orbit.dart';
 import '../../core/session.dart';
 import 'media_gateway.dart';
+import 'artist_portrait.dart';
 import 'room_media.dart';
 
 /// Save only catalog labels. Local saves never confer playback rights.
@@ -62,7 +63,59 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
   List<SavedTrack>? saved, matches;
   String? status;
   bool searching = false, writing = false, queuing = false;
-  int generation = 0;
+  int generation = 0, mode = 0;
+  List<RowData>? artistMatches;
+  RowData? selected;
+  int? next;
+  final rights = <String, RowData>{};
+  List<SavedTrack> parse(List<RowData> data) {
+    for (final row in data) {
+      rights[row['id'] as String] = row;
+    }
+    return data.map(SavedTrack.from).whereType<SavedTrack>().toList();
+  }
+
+  void reset() {
+    generation++;
+    status = null;
+    matches = null;
+    artistMatches = null;
+    selected = null;
+    next = null;
+    searching = false;
+    rights.clear();
+  }
+
+  Future<void> showArtist(RowData artist, {int offset = 0}) async {
+    if (searching) return;
+    final epoch = ++generation;
+    setState(() {
+      selected = artist;
+      if (offset == 0) matches = [];
+      searching = true;
+      status = null;
+    });
+    try {
+      final page = await ref
+          .read(mediaGateway)
+          .artistPage(artist['id'] as String, offset);
+      if (!mounted || epoch != generation) return;
+      final ids = matches!.map((e) => e.id).toSet();
+      setState(() {
+        matches!.addAll(parse(page.tracks).where((t) => ids.add(t.id)));
+        next = page.next;
+      });
+    } catch (e) {
+      if (mounted && epoch == generation)
+        setState(() {
+          status = mediaError(e);
+          next = offset;
+        });
+    } finally {
+      if (mounted && epoch == generation) setState(() => searching = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -120,21 +173,20 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
       return;
     }
     FocusScope.of(context).unfocus();
-    final epoch = ++generation;
-    setState(() {
-      searching = true;
-      status = null;
-      matches = null;
-    });
+    reset();
+    final epoch = generation;
+    setState(() => searching = true);
     try {
-      final result = await ref.read(mediaGateway).search('audius', text);
-      if (!mounted || generation != epoch) return;
-      setState(
-        () => matches = result
-            .map(SavedTrack.from)
-            .whereType<SavedTrack>()
-            .toList(),
-      );
+      final gateway = ref.read(mediaGateway);
+      if (mode == 1) {
+        final found = await gateway.artists(text);
+        if (mounted && epoch == generation)
+          setState(() => artistMatches = found);
+      } else {
+        final result = await gateway.search('audius', text);
+        if (mounted && epoch == generation)
+          setState(() => matches = parse(result));
+      }
     } catch (e) {
       if (mounted && generation == epoch)
         setState(() => status = mediaError(e));
@@ -163,7 +215,15 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
     child: ValueListenableBuilder<ActiveRoom?>(
       valueListenable: activeRoom,
       builder: (context, room, _) {
-        final tracks = matches ?? saved ?? const <SavedTrack>[];
+        final tracks =
+            matches ??
+            [
+              for (final e in originalSongs.entries)
+                SavedTrack(e.key, e.value.title, 'Mosaic Studio'),
+              ...?saved?.where((song) => !originalSongs.containsKey(song.id)),
+            ];
+        final profile = selected;
+        final artists = artistMatches;
         return ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.symmetric(
@@ -171,20 +231,28 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
             vertical: 18,
           ),
           children: [
+            GlassSegments<int>(
+              groupValue: mode,
+              children: const {0: Text('Songs'), 1: Text('Artists')},
+              onValueChanged: (value) {
+                if (value == null || value == mode) return;
+                setState(() {
+                  reset();
+                  mode = value;
+                });
+                if (field.text.trim().length >= 2) find();
+              },
+            ),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
                   child: Field(
                     field,
-                    'Song or artist',
+                    mode == 1 ? 'Artist name or handle' : 'Search songs',
                     maxLength: 100,
                     onSubmit: (_) => find(),
-                    onChanged: (_) => setState(() {
-                      generation++;
-                      status = null;
-                      matches = null;
-                      searching = false;
-                    }),
+                    onChanged: (_) => setState(reset),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -259,42 +327,123 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
               ),
             if (searching)
               const Padding(padding: EdgeInsets.all(24), child: GlassSpinner()),
-            if (!searching) ...[
+            if (mode == 1 && profile == null && !searching) ...[
               Section(
-                matches == null ? 'Saved music' : 'Search results',
-                action: matches == null ? null : 'Done',
+                'Artists',
+                action: artists == null ? null : 'Clear',
                 onTap: () {
                   field.clear();
-                  setState(() => matches = null);
+                  setState(reset);
                 },
               ),
-              if (room != null)
-                Text(
-                  'Request songs in ${room.title}. Playback requires verified rights.',
-                  style: caption,
-                )
+              if (artists == null)
+                const Empty('Search for an artist to explore their releases.')
+              else if (artists.isEmpty)
+                const Empty('No artists found. Try a different name.')
               else
-                const Text(
-                  'Tap a song to listen where permitted. Hearts save songs on this device.',
-                  style: caption,
+                for (final artist in artists)
+                  LineItem(
+                    artist['name'],
+                    leading: ArtistPortrait(artist),
+                    detail:
+                        '@${artist['handle']}${artist['track_count'] == null ? '' : ' · ${artist['track_count']} tracks'}',
+                    trailing: Icon(
+                      artist['verified'] == true
+                          ? CupertinoIcons.checkmark_seal_fill
+                          : CupertinoIcons.chevron_right,
+                      color: artist['verified'] == true ? cyan : dim,
+                      size: 20,
+                    ),
+                    onTap: () => showArtist(artist),
+                  ),
+            ],
+            if (profile != null) ...[
+              Section(
+                'Artist',
+                action: 'All results',
+                onTap: () {
+                  setState(() {
+                    generation++;
+                    searching = false;
+                    selected = null;
+                    matches = null;
+                    next = null;
+                    status = null;
+                    rights.clear();
+                  });
+                },
+              ),
+              Glass(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  children: [
+                    ArtistPortrait(profile, size: 96),
+                    const SizedBox(height: 12),
+                    Text(
+                      profile['name'],
+                      style: subhead,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '@${profile['handle']}${profile['verified'] == true ? ' · Verified' : ''}',
+                      style: caption,
+                    ),
+                    if (profile['follower_count'] != null)
+                      Text(
+                        '${profile['follower_count']} followers',
+                        style: caption,
+                      ),
+                    if (profile['bio'] != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          profile['bio'],
+                          style: caption,
+                          maxLines: 5,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                  ],
                 ),
-              if (tracks.isEmpty && matches != null)
-                const Empty('No songs found. Try a different search.'),
-              if (matches == null && saved != null && tracks.isEmpty) ...[
-                const SizedBox(height: 36),
-                const SoundOrbit(height: 194),
-                const SizedBox(height: 28),
-                const Text(
-                  'Find your first favorite',
-                  style: subhead,
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              for (final song in tracks)
+              ),
+            ],
+            if (mode == 0 || profile != null) ...[
+              Section(
+                profile != null
+                    ? 'Releases'
+                    : matches == null
+                    ? 'Mosaic originals'
+                    : 'Search results',
+                action: matches == null || profile != null ? null : 'Done',
+                onTap: () {
+                  field.clear();
+                  setState(reset);
+                },
+              ),
+              Text(
+                room == null
+                    ? 'Tap a song to listen. Save favorites with the heart.'
+                    : 'Use + to request music in ${room.title}.',
+                style: caption,
+              ),
+              if (tracks.isEmpty && !searching && next == null)
+                const Empty('No public tracks found.'),
+              for (final song in tracks) ...[
+                if (matches == null &&
+                    tracks.indexOf(song) == originalSongs.length)
+                  const Section('Saved music'),
                 LineItem(
                   song.title,
-                  detail: song.artist,
-                  onTap: loadingSong ? null : () => listen(song),
+                  detail: rights[song.id]?['personal_playback_allowed'] == false
+                      ? '${song.artist} · Catalog only'
+                      : song.artist,
+                  onTap:
+                      loadingSong ||
+                          rights[song.id]?['personal_playback_allowed'] == false
+                      ? null
+                      : () => listen(song),
                   leading: CustomPaint(
                     painter: RecordArt(song.id.hashCode),
                     size: const Size.square(45),
@@ -302,7 +451,8 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (room != null)
+                      if (room != null &&
+                          rights[song.id]?['shared_playback_allowed'] != false)
                         CupertinoButton(
                           padding: EdgeInsets.zero,
                           onPressed: queuing ? null : () => queue(song, room),
@@ -332,6 +482,12 @@ class _LibraryState extends ConsumerState<MusicLibrary> {
                         ),
                     ],
                   ),
+                ),
+              ],
+              if (profile != null && next != null && !searching)
+                CupertinoButton(
+                  onPressed: () => showArtist(profile, offset: next!),
+                  child: Text(status == null ? 'Load more songs' : 'Try again'),
                 ),
             ],
           ],

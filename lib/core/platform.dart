@@ -166,9 +166,14 @@ Future<SupabaseClient> _initialize(String url, String key) async {
     ),
   );
   final client = supabase.client;
-  if (_firebaseEnabled && !kReleaseMode) {
+  if (_firebaseEnabled || (internalDistribution && Platform.isAndroid)) {
     try {
-      final app = await Firebase.initializeApp();
+      final options = internalDistribution && Platform.isAndroid
+          ? parseAndroidFirebase(
+              await rootBundle.loadString('mosaic.firebase.json', cache: false),
+            )
+          : null;
+      final app = await Firebase.initializeApp(options: options);
       if (app.options.projectId == 'subtle-sublime-519102-r7') {
         _messaging = FirebaseMessaging.instance;
         _watchSession(client);
@@ -242,7 +247,44 @@ Future<void> signInWithGoogle({bool useSavedAccount = false}) async {
   }
 }
 
+FirebaseOptions parseAndroidFirebase(String source) {
+  final data = jsonDecode(source);
+  if (data is! Map ||
+      data.length != 4 ||
+      data['projectId'] != 'subtle-sublime-519102-r7' ||
+      data['messagingSenderId'] is! String ||
+      !RegExp(r'^[0-9]+$').hasMatch(data['messagingSenderId']) ||
+      data['appId'] is! String ||
+      !(data['appId'] as String).startsWith(
+        '1:${data['messagingSenderId']}:android:',
+      ) ||
+      data['apiKey'] is! String ||
+      !(data['apiKey'] as String).startsWith('AIza')) {
+    throw const FormatException('Invalid Firebase client configuration');
+  }
+  return FirebaseOptions(
+    apiKey: data['apiKey'],
+    appId: data['appId'],
+    messagingSenderId: data['messagingSenderId'],
+    projectId: data['projectId'],
+  );
+}
+
 FirebaseMessaging? _messaging;
+Stream<void> get pushOpens => !pushAvailable
+    ? const Stream<void>.empty()
+    : FirebaseMessaging.onMessageOpenedApp
+          .where((event) => event.data['type'] == 'notifications_changed')
+          .map<void>((_) {});
+Future<bool> initialPushOpen() async {
+  try {
+    final message = await _messaging?.getInitialMessage();
+    return message?.data['type'] == 'notifications_changed';
+  } catch (_) {
+    return false;
+  }
+}
+
 StreamSubscription<String>? _tokenChanges;
 String? _subscribedUser;
 
@@ -254,20 +296,26 @@ Stream<void> get pushUpdates => !pushAvailable
     : FirebaseMessaging.onMessage.map<void>((_) {});
 
 void _watchSession(SupabaseClient client) {
+  Future<void> restore(String? id) async {
+    if (id == null || _subscribedUser == id) return;
+    try {
+      if (await _storage.read(key: 'mosaic.push.user') == id &&
+          client.auth.currentUser?.id == id) {
+        await _subscribe(id);
+      }
+    } catch (_) {
+      /* Retry after the next session refresh. */
+    }
+  }
+
+  unawaited(restore(client.auth.currentUser?.id));
   client.auth.onAuthStateChange.listen((event) async {
     if (event.event == AuthChangeEvent.signedOut) {
       if (_subscribedUser != null) await _clearLocalPush();
       return;
     }
-    final id = event.session?.user.id;
-    if (id == null || id == _subscribedUser) return;
-    try {
-      if (await _storage.read(key: 'mosaic.push.user') == id) {
-        await _subscribe(id);
-      }
-    } catch (_) {
-      // Retry when the user next opts in. Never log a device token.
-    }
+    if (event.event != AuthChangeEvent.initialSession)
+      await restore(event.session?.user.id);
   }, onError: (Object _) {});
 }
 
@@ -354,5 +402,10 @@ Future<void> disablePushNotifications() async {
 Future<bool> isPushEnabled() async {
   if (_messaging == null) return false;
   final id = Supabase.instance.client.auth.currentUser?.id;
-  return id != null && await _storage.read(key: 'mosaic.push.user') == id;
+  if (id == null || await _storage.read(key: 'mosaic.push.user') != id)
+    return false;
+  final mode =
+      (await _messaging!.getNotificationSettings()).authorizationStatus;
+  return mode == AuthorizationStatus.authorized ||
+      mode == AuthorizationStatus.provisional;
 }

@@ -53,6 +53,32 @@ class _MessagesState extends ConsumerState<MessagesTab> {
   String query = '';
   int filter = 0;
   bool busy = false;
+  bool composing = false, showRequests = false;
+  void switchView({bool compose = false, bool requests = false}) {
+    search.clear();
+    setState(() {
+      composing = compose;
+      showRequests = requests;
+      query = '';
+      filter = 0;
+    });
+  }
+
+  String summary(RowData peer, List<RowData> activity) {
+    final preview = peer['preview'] as String?;
+    if (preview == null) return activityLine(peer, activity);
+    final sent = DateTime.parse(peer['last_sent']).toLocal();
+    final age = DateTime.now().difference(sent);
+    final time = age.inMinutes < 1
+        ? 'now'
+        : age.inHours < 1
+        ? '${age.inMinutes}m'
+        : age.inDays < 1
+        ? '${age.inHours}h'
+        : DateFormat.MMMd().format(sent);
+    return '$time · $preview';
+  }
+
   @override
   void dispose() {
     search.dispose();
@@ -62,6 +88,7 @@ class _MessagesState extends ConsumerState<MessagesTab> {
   Future<void> choose(String peer, String action) async {
     if (busy) return;
     if (action == 'open') {
+      if (composing) switchView();
       await context.push('/thread/$peer');
       return;
     }
@@ -154,7 +181,17 @@ class _MessagesState extends ConsumerState<MessagesTab> {
         .where((row) => row['online'] == true)
         .map((row) => row['id'])
         .toSet();
+    final pending =
+        list.where((p) => p['relation'] == 'received').length + requests.length;
+    final active = list
+        .where((p) => p['relation'] == 'friend' && online.contains(p['id']))
+        .toList();
     final filtered = list
+        .where(
+          (p) => showRequests
+              ? p['relation'] == 'received'
+              : p['relation'] != 'received' || query.isNotEmpty,
+        )
         .where(
           (p) => switch (filter) {
             1 => (p['unread'] ?? 0) > 0,
@@ -166,39 +203,116 @@ class _MessagesState extends ConsumerState<MessagesTab> {
     return ListView(
       padding: pageInsets(context),
       children: [
-        const Text('Messages', style: heading),
-        const SizedBox(height: 6),
-        Text(
-          requests.isEmpty
-              ? 'Your friends and conversations'
-              : '${requests.length} pending requests',
-          style: caption,
-        ),
-        const SizedBox(height: 20),
-        Field(
-          search,
-
-          'Find friends by username',
-          prefix: const Padding(
-            padding: EdgeInsets.only(left: 16),
-            child: Icon(CupertinoIcons.search, color: dim, size: 21),
-          ),
-          onChanged: (value) => setState(
-            () => query = value.trim().toLowerCase().replaceFirst('@', ''),
-          ),
-          onSubmit: (_) => find(),
-          maxLength: 24,
+        Row(
+          children: [
+            if (showRequests || composing)
+              CupertinoButton(
+                padding: EdgeInsets.zero,
+                onPressed: () => switchView(),
+                child: const Icon(
+                  CupertinoIcons.chevron_back,
+                  semanticLabel: 'Back to messages',
+                ),
+              ),
+            Expanded(
+              child: Text(
+                showRequests
+                    ? 'Requests'
+                    : composing
+                    ? 'New message'
+                    : 'Messages',
+                style: heading,
+              ),
+            ),
+            if (!showRequests && !composing)
+              Glass(
+                radius: 26,
+                child: Press(
+                  label: 'New message',
+                  onTap: () => switchView(compose: true),
+                  child: const Icon(CupertinoIcons.square_pencil, color: snow),
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: 16),
-        GlassSegments<int>(
-          groupValue: filter,
-          children: const {
-            0: Text('All'),
-            1: Text('Unread'),
-            2: Text('Online'),
-          },
-          onValueChanged: (i) => setState(() => filter = i ?? 0),
-        ),
+        if (!showRequests)
+          Field(
+            search,
+            composing ? 'Enter a name or username' : 'Search messages by name',
+            prefix: const Padding(
+              padding: EdgeInsets.only(left: 16),
+              child: Icon(CupertinoIcons.search, color: dim, size: 21),
+            ),
+            onChanged: (value) => setState(
+              () => query = value.trim().toLowerCase().replaceFirst('@', ''),
+            ),
+            onSubmit: (_) => find(),
+            maxLength: 24,
+          ),
+        const SizedBox(height: 16),
+        if (!showRequests &&
+            !composing &&
+            query.isEmpty &&
+            filter == 0 &&
+            active.isNotEmpty)
+          SizedBox(
+            height: 108,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: active.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (_, index) {
+                final p = active[index];
+                return GestureDetector(
+                  onTap: () => choose(p['id'], 'open'),
+                  child: SizedBox(
+                    width: 72,
+                    child: Column(
+                      children: [
+                        Stack(
+                          children: [
+                            Avatar(
+                              p['display_name'] ?? p['username'],
+                              path: p['avatar_path'],
+                              size: 64,
+                            ),
+                            const Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: Icon(
+                                CupertinoIcons.circle_fill,
+                                size: 16,
+                                color: mint,
+                                semanticLabel: 'Active now',
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          p['username'],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: caption.copyWith(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        if (!showRequests && !composing)
+          GlassSegments<int>(
+            groupValue: filter,
+            children: const {
+              0: Text('All'),
+              1: Text('Unread'),
+              2: Text('Online'),
+            },
+            onValueChanged: (i) => setState(() => filter = i ?? 0),
+          ),
         const SizedBox(height: 12),
         if (query.length >= 3 && list.isEmpty)
           LineItem(
@@ -206,28 +320,39 @@ class _MessagesState extends ConsumerState<MessagesTab> {
             leading: const Icon(CupertinoIcons.person_add, color: cyan),
             onTap: find,
           ),
-        if (requests.isNotEmpty) const Section('Message requests'),
-        for (final req in requests)
-          LineItem(
-            'Conversation request',
-            detail: '@${req["username"]} wants to chat.',
-            onTap: () async {
-              final op = await menu(context, {
-                'accepted': 'Accept',
-                'rejected': 'Decline',
-                'block': 'Block',
-              });
-              if (mounted && op != null) await choose(req['sender_id'], op);
-            },
+        if (!showRequests && !composing)
+          Section(
+            'Chats',
+            action: pending > 0 ? 'Requests ($pending)' : 'Requests',
+            onTap: () => switchView(requests: true),
           ),
-        const Section('Conversations'),
+        if (showRequests && pending == 0 && !people.isLoading)
+          const Empty('No new requests.'),
+        if (showRequests && requests.isNotEmpty)
+          const Section('Message requests'),
+        if (showRequests)
+          for (final req in requests)
+            LineItem(
+              'Conversation request',
+              detail: '@${req["username"]} wants to chat.',
+              onTap: () async {
+                final op = await menu(context, {
+                  'accepted': 'Accept',
+                  'rejected': 'Decline',
+                  'block': 'Block',
+                });
+                if (mounted && op != null) await choose(req['sender_id'], op);
+              },
+            ),
+        if (showRequests && filtered.isNotEmpty)
+          const Section('Friend requests'),
         if (busy || people.isLoading) const GlassSpinner(),
         if (people.hasError)
           Empty(
             'Couldn’t fetch conversations.',
             action: () => ref.invalidate(contactsProvider),
           ),
-        if (people.hasValue && list.isEmpty && query.isEmpty)
+        if (!showRequests && people.hasValue && list.isEmpty && query.isEmpty)
           const Glass(
             padding: EdgeInsets.all(20),
             child: FeatureHeading(
@@ -236,7 +361,7 @@ class _MessagesState extends ConsumerState<MessagesTab> {
               'Enter their exact username to start a conversation.',
             ),
           ),
-        if (list.isNotEmpty && filtered.isEmpty)
+        if (!showRequests && list.isNotEmpty && filtered.isEmpty && filter != 0)
           Empty(
             filter == 1 ? 'All caught up.' : 'No friends online right now.',
             label: 'Show everyone',
@@ -271,7 +396,7 @@ class _MessagesState extends ConsumerState<MessagesTab> {
             detail: switch (p['relation']) {
               'sent' => 'Friend request sent',
               'received' => 'Wants to be friends',
-              _ => activityLine(p, activity),
+              _ => summary(p, activity),
             },
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -381,12 +506,17 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
         schema: 'public',
         table: table,
         callback: (_) {
-          debounce?.cancel();
-          debounce = Timer(const Duration(milliseconds: 180), load);
+          if (mounted)
+            debounce ??= Timer(const Duration(milliseconds: 180), () {
+              debounce = null;
+              if (mounted) load();
+            });
         },
       );
     }
-    channel.subscribe();
+    channel.subscribe((status, _) {
+      if (mounted && status == RealtimeSubscribeStatus.subscribed) load();
+    });
     load();
     retry = Timer.periodic(const Duration(seconds: 30), (_) => load());
   }
@@ -470,7 +600,8 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
           if (mounted) setState(() => typing = false);
         });
       }
-      if (ModalRoute.of(context)?.isCurrent == true) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          ModalRoute.of(context)?.isCurrent == true) {
         await db.rpc('read_thread', params: {'p_peer': peer});
       }
     } catch (_) {
@@ -780,6 +911,13 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
                               : Alignment.centerLeft,
                           child: GestureDetector(
                             onLongPress: () => actions(m),
+                            onHorizontalDragEnd: (event) {
+                              if ((event.primaryVelocity ?? 0) > 220 &&
+                                  edit == null) {
+                                HapticFeedback.selectionClick();
+                                setState(() => reply = m['id']);
+                              }
+                            },
                             onDoubleTap: () => attempt(context, () async {
                               await command(m['id'], 'react', '❤️');
                               await load();
@@ -829,7 +967,11 @@ class _ThreadState extends ConsumerState<ThreadScreen> {
                   const SizedBox(width: 16),
                   Expanded(
                     child: Text(
-                      edit != null ? 'Editing message' : 'Replying',
+                      edit != null
+                          ? 'Editing message'
+                          : "Replying to ${messages.where((m) => m['id'] == reply).firstOrNull?['body'] ?? 'message'}",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: caption,
                     ),
                   ),

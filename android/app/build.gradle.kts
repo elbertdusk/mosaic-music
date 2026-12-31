@@ -8,6 +8,11 @@ if (file("src/debug/google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
 
+dependencies {
+    // The FlutterFire dependency graph selects the compatible Firebase version.
+    implementation("com.google.firebase:firebase-common:21.0.0")
+}
+
 android {
     namespace = "app.elbertdusk.mosaic"
     // permission_handler_android requires API 37. Keep runtime targets independent.

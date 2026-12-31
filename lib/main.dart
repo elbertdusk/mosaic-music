@@ -26,6 +26,7 @@ import 'features/media/room_media.dart';
 import 'features/messages/messages.dart';
 import 'features/profile/profile.dart';
 import 'features/rooms/room_screen.dart';
+import 'features/rooms/join_room.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -83,6 +84,7 @@ class _MosaicAppState extends State<MosaicApp> {
           onConnect: (value) => connection = value,
         ),
       ),
+      GoRoute(path: '/join', builder: (_, _) => const JoinRoomScreen()),
       GoRoute(path: '/notifications', builder: (_, _) => const AlertsScreen()),
       GoRoute(
         path: '/room/:id',
@@ -232,6 +234,9 @@ class _GateState extends ConsumerState<_Gate> {
           directoryProvider,
           contactsProvider,
           alertsProvider,
+          invitationsProvider,
+          activityProvider,
+          requestsProvider,
         ]) {
           ref.invalidate(provider);
         }
@@ -391,7 +396,17 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeState extends ConsumerState<HomeShell> {
   late final InboxUpdates inbox;
-  late final StreamSubscription<void> push;
+  late final StreamSubscription<void> push, opens;
+  final layoutKey = GlobalKey<_HomeLayoutState>();
+
+  Future<void> openAlerts() async {
+    if (!mounted || db.auth.currentUser?.id != widget.account.id) return;
+    refresh();
+    if (GoRouterState.of(context).uri.path == '/notifications') return;
+    final result = await context.push<String>('/notifications');
+    if (mounted && result == 'messages') layoutKey.currentState?.select(3);
+  }
+
   late final AppLifecycleListener listener;
   Timer? pulse;
   Future<void> presence(bool foreground) async {
@@ -412,15 +427,21 @@ class _HomeState extends ConsumerState<HomeShell> {
   void refresh() {
     if (!mounted) return;
     ref.invalidate(directoryProvider);
+    ref.invalidate(activityProvider);
     ref.invalidate(contactsProvider);
     ref.invalidate(alertsProvider);
     ref.invalidate(requestsProvider);
+    ref.invalidate(invitationsProvider);
   }
 
   @override
   void initState() {
     super.initState();
     inbox = InboxUpdates(refresh);
+    opens = pushOpens.listen((_) => unawaited(openAlerts()));
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (await initialPushOpen()) await openAlerts();
+    });
     push = pushUpdates.listen((_) => refresh());
     unawaited(presence(true));
     listener = AppLifecycleListener(
@@ -436,6 +457,7 @@ class _HomeState extends ConsumerState<HomeShell> {
   void dispose() {
     inbox.close();
     push.cancel();
+    opens.cancel();
     pulse?.cancel();
     listener.dispose();
     super.dispose();
@@ -443,6 +465,7 @@ class _HomeState extends ConsumerState<HomeShell> {
 
   @override
   Widget build(BuildContext context) => HomeLayout(
+    key: layoutKey,
     account: widget.account,
     onLogout: widget.onLogout,
     onRefresh: widget.onRefresh,

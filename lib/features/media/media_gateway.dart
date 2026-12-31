@@ -3,6 +3,33 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef RowData = Map<String, dynamic>;
 
+const originalSongs = {
+  'mosaic_original_blue': (
+    title: 'Blue Hour',
+    asset: 'assets/audio/blue.mp3',
+    ms: 92000,
+  ),
+  'mosaic_original_window': (
+    title: 'Window Seat',
+    asset: 'assets/audio/window.mp3',
+    ms: 84000,
+  ),
+};
+
+List<RowData> originals([String query = '']) => [
+  for (final entry in originalSongs.entries)
+    if ('${entry.value.title} Mosaic Studio'.toLowerCase().contains(
+      query.toLowerCase(),
+    ))
+      {
+        'id': entry.key,
+        'title': entry.value.title,
+        'artist': {'name': 'Mosaic Studio'},
+        'shared_playback_allowed': true,
+        'personal_playback_allowed': true,
+      },
+];
+
 final mediaGateway = Provider((ref) => MediaGateway(Supabase.instance.client));
 final roomQueue = StreamProvider.autoDispose.family<List<RowData>, String>(
   (ref, session) => ref.watch(mediaGateway).queue(session),
@@ -24,7 +51,7 @@ String mediaError(Object error) {
     final code = details is Map ? details['error'] : null;
     return switch (code) {
       'media_unavailable' =>
-        'Shared listening is unavailable for this item. Its license or provider access could not be verified.',
+        'This track is listed for discovery. Playback rights could not be verified.',
       'waiting_for_votes' =>
         'Your vote is in. More listeners need to vote before this item skips.',
       'refresh_queue' =>
@@ -85,12 +112,62 @@ class MediaGateway {
       'mosaic-media',
       body: {'provider': source, 'query': query},
     )).data;
+    return [
+      if (source == 'audius') ...originals(query),
+      ...(data['items'] as List).cast<RowData>(),
+    ];
+  }
+
+  Future<List<RowData>> artists(String query) async {
+    final data = (await db.functions.invoke(
+      'mosaic-media',
+      body: {'provider': 'audius', 'kind': 'artist', 'query': query},
+    )).data;
     return (data['items'] as List).cast<RowData>();
+  }
+
+  Future<({List<RowData> tracks, int? next})> artistPage(
+    String id,
+    int offset,
+  ) async {
+    final data = (await db.functions.invoke(
+      'mosaic-media',
+      body: {
+        'provider': 'audius',
+        'kind': 'artistTracks',
+        'id': id,
+        'offset': offset,
+      },
+    )).data;
+    return (
+      tracks: (data['items'] as List).cast<RowData>(),
+      next: data['next_offset'] as int?,
+    );
   }
 
   Future<ListenGrant> personal(String id) async {
     final actor = db.auth.currentUser?.id;
     if (actor == null) throw const MediaIssue('Sign in to listen.');
+    final original = originalSongs[id];
+    if (original != null) {
+      final now = DateTime.now().toUtc();
+      return ListenGrant(
+        {
+          'personal': true,
+          'id': 'personal:$id',
+          'media_id': id,
+          'offset_ms': 0,
+        },
+        {
+          'artist': 'Mosaic Studio',
+          'title': original.title,
+          'original': id,
+          'duration_ms': original.ms,
+          'expires_at': now.add(const Duration(days: 1)).toIso8601String(),
+        },
+        now,
+      );
+    }
     final timer = Stopwatch()..start();
     final data = (await db.functions.invoke(
       'mosaic-media',
@@ -156,6 +233,7 @@ class MediaGateway {
             'item_id': item['id'],
             'revision': item['revision'],
             'command': command,
+            'originals': 1,
             'offset_ms': ?position,
           },
         )).data

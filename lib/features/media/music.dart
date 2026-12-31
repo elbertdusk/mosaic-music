@@ -70,14 +70,24 @@ class _BackgroundMusic extends BaseAudioHandler {
       );
       // Only an approved, rechecked item reaches the provider's public stream.
       // No provider credential is ever sent to Flutter.
-      final url = Uri.https('api.audius.co', '/v1/tracks/$id/stream', {
-        'app_name': 'Mosaic',
-      });
-      await player.setUrl(url.toString(), initialPosition: grant.position);
+      final song = originalSongs[id];
+      if (song != null) {
+        if (grant.metadata['original'] != id)
+          throw const MediaIssue('Invalid track.');
+        await player.setAudioSource(
+          AudioSource.asset(song.asset),
+          initialPosition: grant.position,
+        );
+      } else {
+        final url = Uri.https('api.audius.co', '/v1/tracks/$id/stream', {
+          'app_name': 'Mosaic',
+        });
+        await player.setUrl(url.toString(), initialPosition: grant.position);
+      }
     }
     if (current != grant) return;
     if ((player.position - grant.position).abs() >
-        const Duration(milliseconds: 800)) {
+        const Duration(milliseconds: 450)) {
       await player.seek(grant.position);
     }
     if (current != grant) return;
@@ -126,7 +136,7 @@ class _Music extends ChangeNotifier {
   _BackgroundMusic? handler;
   Future<void>? preparing;
   StreamSubscription<List<RowData>>? _queue;
-  Timer? _check;
+  Timer? _check, _gap;
   String? session, issue;
   int _version = 0;
   int? _revision;
@@ -197,18 +207,36 @@ class _Music extends ChangeNotifier {
     }
     await _sync(first, gateway);
     if (version != _version || session == null) return;
-    _queue = gateway.queue(session!).listen((rows) {
-      final item = rows
-          .where((q) => q['provider'] == 'audius' && q['state'] == 'playing')
-          .firstOrNull;
-      if (item == null) {
-        unawaited(leave());
-        return;
-      }
-      if (_item != item['id'] || _revision != item['revision']) {
-        unawaited(_sync(item, gateway));
-      }
-    }, onError: (_) => unawaited(leave()));
+    _queue = gateway
+        .queue(session!)
+        .listen(
+          (rows) {
+            if (version != _version) return;
+            final item = rows
+                .where(
+                  (q) => q['provider'] == 'audius' && q['state'] == 'playing',
+                )
+                .firstOrNull;
+            if (item == null) {
+              // Queue advancement commits finish and play in separate transactions.
+              _item = null;
+              _revision = null;
+              unawaited(handler!.pause());
+              _gap ??= Timer(const Duration(seconds: 6), () {
+                if (version == _version && _item == null) unawaited(leave());
+              });
+              return;
+            }
+            _gap?.cancel();
+            _gap = null;
+            if (_item != item['id'] || _revision != item['revision']) {
+              unawaited(_sync(item, gateway));
+            }
+          },
+          onError: (_) {
+            if (version == _version) unawaited(leave());
+          },
+        );
     _check = Timer.periodic(
       const Duration(seconds: 30),
       (_) => unawaited(_revalidate(gateway, version)),
@@ -262,6 +290,8 @@ class _Music extends ChangeNotifier {
     final old = _queue;
     _queue = null;
     _check?.cancel();
+    _gap?.cancel();
+    _gap = null;
     session = null;
     issue = null;
     _item = null;

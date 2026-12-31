@@ -131,7 +131,7 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                 const SizedBox(height: 20),
                 if (nativeGlass)
                   ng.LiquidGlassSearchBar(
-                    placeholder: 'Room name or ID',
+                    placeholder: 'Search room names',
                     expandable: false,
                     initiallyExpanded: true,
                     tint: cyan,
@@ -142,7 +142,7 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                 else
                   Field(
                     search,
-                    'Search rooms or paste a room ID',
+                    'Search room names',
                     prefix: const Padding(
                       padding: EdgeInsets.only(left: 15),
                       child: Icon(CupertinoIcons.search, color: dim),
@@ -151,13 +151,6 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                         setState(() => query = s.trim().toLowerCase()),
                   ),
                 const SizedBox(height: 16),
-                if (RegExp(
-                  r'^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$',
-                ).hasMatch(query))
-                  Pill(
-                    label: 'Open room',
-                    onPressed: () => openRoom(context, query),
-                  ),
                 GlassSegments<int>(
                   groupValue: mode,
                   children: const {
@@ -203,7 +196,7 @@ class _DirectoryState extends ConsumerState<DirectoryTab> {
                   if (i == 1) {
                     music();
                   } else {
-                    widget.openTab(i);
+                    context.push('/join');
                   }
                 }),
                 Section(
@@ -256,7 +249,7 @@ class _QuickLinks extends StatelessWidget {
           buttons: [
             for (final action in const [
               ('Music', 'music.note', 1),
-              ('Find friends', 'person.badge.plus', 3),
+              ('Join room', 'door.left.hand.open', 3),
             ])
               ng.LiquidGlassButtonData(
                 label: action.$1,
@@ -275,7 +268,7 @@ class _QuickLinks extends StatelessWidget {
         children: [
           for (final action in const [
             ('Music', CupertinoIcons.music_note_2, 1),
-            ('Find friends', CupertinoIcons.person_add, 3),
+            ('Join room', CupertinoIcons.arrow_right_circle, 3),
           ])
             SizedBox(
               width: vertical ? box.maxWidth : (box.maxWidth - 12) / 2,

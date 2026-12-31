@@ -1,6 +1,7 @@
 config/*.json
 !config/example.json
 **/mosaic.mobile.json
+**/mosaic.firebase.json
 **/mobile-client.json
 .env*
 !.env.example
