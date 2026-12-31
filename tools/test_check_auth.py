@@ -52,9 +52,15 @@ class CheckAuth(unittest.TestCase):
         catalogs = [response({"provider": provider, "kind": kind,
                               "items": [{"id": "test", "title": "private-data"}]})
                     for provider, kind in (("audius", "track"), ("youtube", "video"))]
+        profile = {"id": "owner", "name": "private-data", "handle": "test",
+                   "photo": "https://example.com/private-data", "track_count": 1}
+        catalogs.extend([
+            response({"items": [profile]}),
+            response({"items": [{"title": "private-data", "artist": profile}], "next_offset": None}),
+        ])
         status, requests = self.run_cli(["--media"], [response(GOOGLE), *catalogs])
         self.assertEqual(status, 0)
-        self.assertEqual(len(requests), 3)
+        self.assertEqual(len(requests), 5)
         for req in requests[1:]:
             self.assertEqual(req.full_url, cli.ORIGIN + "/functions/v1/mosaic-media")
             self.assertTrue(req.has_header("Authorization"))

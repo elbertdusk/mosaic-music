@@ -123,3 +123,22 @@ Deno.test("vote threshold and permitted stop commands never need media access", 
   await run({ command: "vote_skip" }, [{ ...ctx, control: false }, { error: "votes" }], 409);
   await run({ command: "skip" }, [ctx, ctx], 200);
 });
+
+Deno.test("bundled audio follows a fresh room revision and never resolves to provider audio", async () => {
+  const local = { ...ctx, item: { ...item, provider: "audius", media_id: "mosaic_original_blue" } };
+  await run({ command: "listen" }, [local], 403);
+  const params = { command: "listen", originals: 1 };
+  await run(params, [local, { error: "stale" }], 409);
+  const { calls, data } = await run(params, [local, local], 200);
+  check(calls.length === 2 && calls.every((c) => c.url.pathname.endsWith("/rpc/queue_context")));
+  check(
+    data.metadata.original === local.item.media_id && data.metadata.duration_ms === 92000 &&
+      !("url" in data.metadata),
+  );
+  await run({ command: "seek", offset_ms: 92000 }, [local], 400);
+  await run(
+    params,
+    [{ ...local, item: { ...local.item, media_id: "mosaic_original_other" } }],
+    403,
+  );
+});

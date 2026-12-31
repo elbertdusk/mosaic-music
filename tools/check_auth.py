@@ -48,11 +48,11 @@ def user_token():
     return token
 
 
-def request(key, provider=None, token=None):
+def request(key, provider=None, token=None, **catalog):
     if provider is None:
         req = Request(ORIGIN + "/auth/v1/settings")
     else:
-        data = json.dumps({"provider": provider, "query": "music"}).encode()
+        data = json.dumps({"provider": provider, **(catalog or {"query": "music"})}).encode()
         req = Request(ORIGIN + "/functions/v1/mosaic-media", data=data)
         req.add_header("Content-Type", "application/json")
         req.add_unredirected_header("Authorization", "Bearer " + token)
@@ -89,6 +89,22 @@ def main(args):
                         or not all(item["id"] and item["title"] for item in items)):
                     raise ValueError
                 print(stage, "PASS")
+            stage = "Artist profiles"
+            profiles = request(key, "audius", token, query="music", kind="artist")["items"]
+            artist = next(item for item in profiles
+                          if item["name"] and item["id"] and item["handle"]
+                          and (item.get("photo") or "").startswith("https://")
+                          and (item.get("track_count") or 0) > 0)
+            print(stage, "PASS")
+            stage = "Creator track ownership"
+            page = request(key, "audius", token, id=artist["id"], kind="artistTracks", offset=0)
+            if not page["items"] or page["next_offset"] not in (None, 25):
+                raise ValueError
+            for song in page["items"]:
+                if (song["artist"]["id"] != artist["id"] or not song["title"]
+                        or "stream" in song or "url" in song):
+                    raise ValueError
+            print(stage, "PASS")
     except HTTPError as error:
         print(stage, "FAIL", "HTTP", int(error.code))
         error.close()
