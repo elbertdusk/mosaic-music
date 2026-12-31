@@ -32,9 +32,9 @@ Feature depth and production risk are assessed separately.
 | 10 | Worker scheduling and dispatch guards | Pass | Simulated extension tests cover the active one-time push trigger, private eligibility, replay protection and disabled legacy schedules. |
 | 11 | Configuration and repository checks | Pass | Eight authentication, iOS client and internal packaging checks, six Firebase configuration tests, actionlint and redacted Gitleaks scans passed. |
 | 12 | Native toolchain and dependency lock | Pass | Flutter 3.50.4, Dart 3.14.4 and the committed dependency lock resolved on hosted runners. Android uses Java 21. |
-| 13 | Flutter static analysis and automated tests | Pass | On Android, 35 tests passed, including Android configuration checks, the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
-| 14 | Android debug target | Pass | 0.4.0+6 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
-| 15 | iOS compile target | Pass | All 35 tests passed on macOS. Xcode 26.6 built the unsigned 0.4.0 iPhoneOS application and CI checked its bundle identifier. |
+| 13 | Flutter static analysis and automated tests | Pass | On Android, 39 tests passed, including Android configuration checks, the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
+| 14 | Android debug target | Pass | 0.4.1+7 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
+| 15 | iOS compile target | Pass | All 39 tests passed on macOS. Xcode 26.6 built the unsigned 0.4.0 iPhoneOS application and CI checked its bundle identifier. |
 | 16 | Google authentication on phones | Open | Match the APK package and SHA-1 to the Android OAuth client. Confirm Web ID, iOS client, test user and Supabase audiences. Verify system selection, session exchange, recovery, logout and resume on both platforms. |
 | 17 | Hosted app with two identities | Open | Exercise actual Realtime delivery, social privacy, storage isolation and multi-activity rooms with two test users. |
 | 18 | Voice in a live room | Blocked | Revoke the previously exposed LiveKit pair, verify the replacement and test join, interruption, mute, kick and immediate removal. |
@@ -46,7 +46,30 @@ Feature depth and production risk are assessed separately.
 | 24 | Device quality and feature coverage | Open | Verify original artwork, accessibility, frame times, audio routes and load. Complete outstanding rich messaging and media work in the [module inventory](../supabase/MODULES.md). |
 | 25 | Distribution | Open | Release signing, provisioning, production isolation, App Store login compliance, platform disclosures and store review have not been completed. |
 
-## 0.4.0 internal build
+## 0.4.1 internal build
+
+- [Android](https://github.com/elbertdusk/mosaic-music/actions/runs/52894623329)
+  and [iOS](https://github.com/elbertdusk/mosaic-music/actions/runs/52894623343)
+  at `6455346` passed 39 tests on each platform, including a widget test for
+  both consent choices, account isolation, duplicate suppression and update
+  validation. Android static analysis returned 37 informational items.
+  The API 30 emulator installed the CI debug build and resumed the same
+  activity and process. The iOS build is unsigned.
+- The private Android build uses the same signer as 0.4.0 with version
+  code 7. Verified signing on API 24, 28, 30, 35 and 36. All 429 existing
+  non-signature entries matched the CI template. Verified the private
+  Drive upload by size and MD5. The configured APK is 53,303,327 bytes,
+  SHA-256 `3f6f89967a830ce33f049de41198b9f9a403464e3ec006dc81ad5812a93f1341`.
+- Upgrade 0.4.0 manually. The new checker can announce a subsequent release
+  once an approved link has been published. See the [update and notification
+  guide](mobile.md#preconfigured-android-build-041). No update was pushed to
+  existing installations. The initial feed has no download target.
+- No physical phone, live Google account, FCM receipt or APNs enrollment
+  was tested. Confirm the prompt once per eligible account on a clean
+  onboarding and a restored session, then verify delivery with a second
+  approved account.
+
+## 0.4.0 internal build (historical)
 
 - [Android run](https://github.com/elbertdusk/mosaic-music/actions/runs/52879907021)
   at `1c9271d` passed 35 tests and built the unconfigured debug and ARM

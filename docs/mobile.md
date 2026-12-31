@@ -88,7 +88,36 @@ The Google SDK on iOS needs its own reversed client scheme.
    accepted audiences in Supabase. A generic unsigned build tests compilation
    only. Verify sign-in on a provisioned iPhone.
 
-### Preconfigured Android build 0.4.0
+### Preconfigured Android build 0.4.1
+
+Install the configured ARM package over 0.4.0 using Android's normal
+package installer. Keep the existing installation and its data. Build 7
+requires the same package name and signer as build 6. The installed 0.4.0
+binary contains no release checker and cannot announce this upgrade.
+
+#### Future internal Android updates
+
+Starting in build 7, a signed-in Home session checks
+[the Android release feed](../releases/android.json) on startup and on
+eligible foreground returns, at most once every six hours per process.
+The request is HTTPS-only, carries no Mosaic token, rejects redirects and
+limits the response to 1 KiB. Network failure leaves Home usable.
+
+- Increment both the build in pubspec.yaml and internalBuild in
+  lib/core/app_prompts.dart for a new binary. Keep the same signing key.
+- Build and verify the configured APK first. Never publish a private
+  Drive URL or file ID to this public repository. The initial feed uses a
+  null driveFileId intentionally. A null or invalid ID disables announcements.
+- Only for an approved distribution, publish the higher integer build,
+  matching package, dotted version and distribution-approved Drive file ID.
+  The checker constructs the Drive URL from that ID. It accepts no arbitrary
+  download URLs. Recipients still need permission to read the Drive file.
+- Verify the dialog on the prior supported build. Deferring suppresses
+  the same release during the current process. Open Drive hands off the
+  download to Drive. Android requires a user-confirmed installation.
+  There is no silent install, install permission or iOS sideload path.
+
+#### Private client configuration
 
 The private build includes a separate minimal Firebase options asset.
 Android initializes Firebase even if an FCM notification launches the process
@@ -288,12 +317,23 @@ before distribution.
    in Firebase. Follow the [FCM client guide](https://firebase.google.com/docs/cloud-messaging/flutter/client).
    Keep the server sender identity and all APNs keys outside the app.
 5. Run `flutter run --dart-define-from-file=config/dev.json --dart-define=ENABLE_FIREBASE=true`.
-   In Profile, open Notifications and opt in. The app requests permission,
+   Finish onboarding or return to Home with an existing account. Choose
+   **Allow** when prompted. The app requests system permission if needed,
    checks APNs availability on iOS and binds the device token to the active
    session via `register_push_device`. Notification data comes from
    authenticated queries. A foreground push triggers a refresh. Test
    opt-in, denial, rotation, logout, opt-out and delivery on a real device
    per platform. Missing Firebase configuration leaves push unavailable.
+
+The Mosaic prompt is visible on Android 11 even when OS notifications
+are already allowed. On Android 13+ or iOS, an additional system dialog may
+appear. A blocked device can open settings directly from the prompt.
+Choosing **Not now** or switching off notifications remembers that choice
+for the account on this device. Users can enable alerts later in
+**Profile → Notifications**. Users already enrolled on 0.4.0 skip the
+offer. Opening an alert takes priority over the Home prompts. Test both
+a clean account and an in-place update, plus network loss during enrollment
+and account switching. Never treat a client prompt as proof of FCM delivery.
 
 The sender targets FCM HTTP v1 `message.token`. FlutterFire 17.2.0 marks
 registration token APIs as deprecated. Its replacement `register()` API

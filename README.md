@@ -15,10 +15,13 @@ music, push delivery and cleanup depends on separate service gates.
 - [Room admission, reconnect and shared queues](docs/rooms.md)
 - [Edge APIs, worker setup and provider limits](docs/services.md)
 
-## Android internal build 0.4.0
+## Android internal build 0.4.1
 
-The [private ARM build](docs/mobile.md#preconfigured-android-build-040)
-opens the Google account selector directly. Public CI artifacts contain no
+The [private ARM build](docs/mobile.md#preconfigured-android-build-041)
+opens the Google account selector directly. Users can opt into notifications
+at the end of onboarding or on their first return to Home. Install this
+update manually over 0.4.0. Future internal releases can announce a new
+build through the [Android release feed](docs/mobile.md#future-internal-android-updates). Public CI artifacts contain no
 client configuration. The development build still requires a matching
 Android OAuth registration and allowed audience. Check the
 [readiness report](docs/readiness.md) before distribution.
