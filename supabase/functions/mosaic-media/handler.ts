@@ -16,22 +16,57 @@ function label(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= 512;
 }
 
+function portrait(value: unknown): string | null {
+  if (!isObject(value)) return null;
+  for (const key of ["480x480", "150x150", "1000x1000"]) {
+    const source = value[key];
+    if (typeof source !== "string" || source.length > 2048) continue;
+    try {
+      const uri = new URL(source);
+      if (
+        uri.protocol === "https:" && !uri.port && !uri.username && !uri.password && !uri.search &&
+        !uri.hash &&
+        /(^|\.)(audius\.co|audius\.org|audius\.network|audiuscontent\.com|ipfs\.io|w3s\.link)$/
+          .test(uri.hostname)
+      ) return uri.href;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+function count(n: unknown) {
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+
 function artist(user: unknown) {
   if (
     !isObject(user) || user.is_available !== true || user.is_deactivated !== false ||
     !label(user.id) || !label(user.name) || !label(user.handle)
   ) return null;
-  return { id: user.id, name: user.name, handle: user.handle, verified: user.is_verified === true };
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(user.id)) return null;
+  return {
+    id: user.id,
+    name: user.name,
+    handle: user.handle,
+    verified: user.is_verified === true,
+    photo: portrait(user.profile_picture),
+    track_count: count(user.track_count),
+    follower_count: count(user.follower_count),
+    bio: typeof user.bio === "string" ? user.bio.trim().slice(0, 420) || null : null,
+  };
 }
 
-function track(item: Fields, rights: Fields) {
+function track(item: Fields, rights: Fields, includeCatalogOnly = false) {
   const creator = artist(item.user);
   if (
-    !creator || !label(item.id) || !label(item.title) || item.is_available !== true ||
-    item.is_unlisted !== false || item.is_stream_gated !== false ||
-    item.is_streamable === false || !isObject(item.access) || item.access.stream !== true ||
-    item.stream_conditions ||
-    (Array.isArray(item.access_authorities) && item.access_authorities.length)
+    !creator || !label(item.id) || item.id.startsWith("mosaic_original_") || !label(item.title) ||
+    item.is_available !== true ||
+    item.is_unlisted !== false || !/^[a-zA-Z0-9_-]{1,64}$/.test(item.id) ||
+    (!includeCatalogOnly && (item.is_stream_gated !== false ||
+      item.is_streamable === false || !isObject(item.access) || item.access.stream !== true ||
+      item.stream_conditions ||
+      (Array.isArray(item.access_authorities) && item.access_authorities.length)))
   ) {
     return null;
   }
@@ -91,6 +126,41 @@ async function youtube(rt: Runtime, query: string) {
 }
 
 export async function media(rt: Runtime, req: Request, input: Fields) {
+  if (input.kind === "artistTracks") {
+    fields(input, ["provider", "kind", "id", "offset"]);
+    const offset = input.offset === undefined ? 0 : input.offset;
+    valid(
+      typeof offset === "number" && Number.isSafeInteger(offset) && offset >= 0 &&
+        offset <= 2147483600,
+    );
+    valid(
+      input.provider === "audius" && typeof input.id === "string" &&
+        /^[a-zA-Z0-9_-]{1,64}$/.test(input.id),
+    );
+    await authorize(rt, req, "audius");
+    const url = new URL("https://api.audius.co/v1/users/" + input.id + "/tracks");
+    url.search = new URLSearchParams({
+      limit: "25",
+      offset: String(offset),
+      filter_tracks: "public",
+      sort: "date",
+      api_key: required(rt, "AUDIUS_API_KEY"),
+      app_name: "Mosaic",
+    }).toString();
+    const response = await result(await send(rt, url, {}));
+    if (!isObject(response) || !Array.isArray(response.data)) throw new Failure(502, "bad_catalog");
+    const rights = catalogRights(rt);
+    const items = response.data.slice(0, 25).filter(isObject).map((t) => track(t, rights, true))
+      .filter(
+        (t) => t && t.artist.id === input.id,
+      );
+    return {
+      provider: "audius",
+      kind: "track",
+      items,
+      next_offset: response.data.length >= 25 ? offset + 25 : null,
+    };
+  }
   if (input.kind === "check" || input.kind === "personal") {
     fields(input, ["provider", "kind", "id"]);
     valid(

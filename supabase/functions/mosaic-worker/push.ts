@@ -47,7 +47,7 @@ export async function notify(rt: Runtime, rows: unknown) {
   }));
   if (!targets.size) return { accepted: 0 };
   const bearer = await accessToken(rt);
-  // Data-only invalidation. The client must re-read authorized content under RLS.
+  // A generic OS alert and invalidation. The client must re-read authorized content under RLS.
   await Promise.all(Array.from(targets, async (token) => {
     const receipt = await result(
       await send(rt, fcm, {
@@ -57,7 +57,19 @@ export async function notify(rt: Runtime, rows: unknown) {
           message: {
             token,
             data: { type: "notifications_changed" },
-            android: { collapse_key: "mosaic-notifications", ttl: "60s" },
+            notification: { title: "Mosaic", body: "You have new activity." },
+            android: {
+              collapse_key: "mosaic-notifications",
+              ttl: "60s",
+              notification: { tag: "mosaic-activity", visibility: "PRIVATE" },
+            },
+            apns: {
+              headers: {
+                "apns-collapse-id": "mosaic-activity",
+                "apns-expiration": String(Math.floor(Date.now() / 1000) + 60),
+              },
+              payload: { aps: { "thread-id": "mosaic-activity" } },
+            },
           },
         }),
       }),

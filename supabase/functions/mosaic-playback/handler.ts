@@ -58,7 +58,7 @@ function checked(output: unknown) {
 }
 
 export async function playback(rt: Runtime, req: Request, input: Fields) {
-  fields(input, ["session_id", "item_id", "revision", "command", "offset_ms"]);
+  fields(input, ["session_id", "item_id", "revision", "command", "offset_ms", "originals"]);
   const { session_id, item_id, revision, command, offset_ms } = input;
   valid(
     uuid(session_id) && uuid(item_id) && typeof revision === "number" &&
@@ -110,6 +110,9 @@ export async function playback(rt: Runtime, req: Request, input: Fields) {
       ? await music(rt, q.media_id)
       : await video(rt, q.media_id);
     if (command === "listen") {
+      if (q.provider === "audius" && q.media_id.startsWith("mosaic_original_")) {
+        eligible(input.originals === 1);
+      }
       // Avoid returning authorization for an item that changed during provider I/O.
       const fresh = checked(await caller.rpc("queue_context", args));
       return { metadata, item: fresh.item, server_now: fresh.server_now };

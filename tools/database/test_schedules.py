@@ -54,6 +54,51 @@ def run():
         else:
             raise AssertionError("Existing schedules were overwritten")
         print("PASS inactive schedules, empty queues, missing extensions and duplicate guard")
+        # Exercise the hosted branch of the incremental migration without
+        # loading pg_net or giving this cluster external network access.
+        migration = next(Path("supabase/migrations").glob("*_friend_acceptance_and_push.sql")).read_text()
+        hosted = migration[migration.index("do $setup$"):]
+        hosted = hosted.replace("from pg_extension ", "from installed ").replace(
+            "from pg_available_extensions ", "from (select extname as name from installed) available "
+        )
+        conn.execute("begin")
+        conn.execute(hosted)
+        conn.execute(hosted)
+        states = dict(conn.execute("""
+            select tgname,tgenabled::text from pg_trigger where tgname like 'mosaic_dispatch_%'
+        """).fetchall())
+        if states != {"mosaic_dispatch_notification": "O"}:
+            raise AssertionError("Expected only notifications to be active")
+        conn.execute("""
+        do $test$
+        declare u uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); n uuid; job uuid;
+        begin
+         insert into auth.users(id) values(u);
+         insert into auth.sessions(id,user_id) values(sid,u);
+         insert into public.profiles(id,display_name,username) values(u,'Fixture','fixture');
+         insert into public.notifications(user_id,kind) values(u,'dm');
+         if exists(select from net.http_request_queue) then raise exception 'sent without opt-in'; end if;
+         insert into mosaic_private.push_bindings(session_id,device_token) values(sid,gen_random_uuid()::text);
+         insert into public.notifications(user_id,kind) values(u,'dm') returning id into n;
+         select id into strict job from mosaic_private.push_jobs where notification_id=n;
+         if (select count(*) from net.http_request_queue)<>1 or not exists(
+          select from net.http_request_queue where payload=jsonb_build_object('task','deliver','job',job)
+         ) then raise exception 'unexpected queue payload'; end if;
+         if has_function_privilege('authenticated','public.claim_push(uuid)','EXECUTE')
+           or has_table_privilege('anon','mosaic_private.push_jobs','select')
+           then raise exception 'insecure job permissions'; end if;
+         set local role service_role;
+         if (select count(*) from public.claim_push(job))<>1 then raise exception 'missing target'; end if;
+         if exists(select from public.claim_push(job)) then raise exception 'duplicate target'; end if;
+         reset role;
+         insert into public.notifications(user_id,kind) values(u,'dm') returning id into n;
+         select id into strict job from mosaic_private.push_jobs where notification_id=n;
+         update public.notifications set read_at=now() where id=n;
+         if exists(select from public.claim_push(job)) then raise exception 'read alert sent'; end if;
+        end $test$;
+        """)
+        conn.execute("rollback")
+        print("PASS hosted push trigger, one-time claims, opt-in, read-state and client isolation")
         hooks = Path("supabase/operations/prepare_dispatch.sql").read_text()
         conn.execute(hooks.replace("from pg_extension ", "from installed "))
         conn.execute("""

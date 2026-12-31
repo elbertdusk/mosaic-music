@@ -15,15 +15,16 @@ ASSET = "assets/flutter_assets/mosaic.mobile.json"
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def public_config(source):
-    def unique(pairs):
-        if len(dict(pairs)) != len(pairs):
-            raise ValueError("Duplicate setting")
-        return dict(pairs)
+def unique_fields(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("Duplicate setting")
+    return dict(pairs)
 
+
+def public_config(source):
     if len(source) > 1024:
         raise ValueError("Oversized settings file")
-    settings = json.loads(source, object_pairs_hook=unique)
+    settings = json.loads(source, object_pairs_hook=unique_fields)
     fields = {
         "SUPABASE_PUBLISHABLE_KEY": r"sb_publishable_[a-zA-Z0-9_-]{20,128}",
         "GOOGLE_WEB_CLIENT_ID": r"[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com",
@@ -41,7 +42,7 @@ FIREBASE = 'assets/flutter_assets/mosaic.firebase.json'
 
 
 def android_options(payload, web):
-    config = json.loads(payload)
+    config = json.loads(payload, object_pairs_hook=unique_fields)
     project = config["project_info"]
     sender = project["project_number"]
     if project["project_id"] != "subtle-sublime-519102-r7" or not web.startswith(sender + "-"):
@@ -51,6 +52,10 @@ def android_options(payload, web):
     if len(matches) != 1:
         raise ValueError("Wrong Android app")
     client = matches[0]
+    web_ids = {entry["client_id"] for entry in client.get("oauth_client", [])
+               if entry.get("client_type") == 3}
+    if web_ids and web not in web_ids:
+        raise ValueError("Wrong Google web client")
     app = client["client_info"]["mobilesdk_app_id"]
     key = client["api_key"][0]["current_key"]
     if not (re.fullmatch(r"1:[0-9]+:android:[0-9a-f]+", app) and app.split(":")[1] == sender

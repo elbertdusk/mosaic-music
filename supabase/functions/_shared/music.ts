@@ -64,6 +64,23 @@ export function eligibleTrack(rights: Fields, track: Fields, personal = false) {
 // Never fetch audio, expose the provider key or issue a reusable playback grant.
 export async function music(rt: Runtime, id: string, personal = false) {
   eligible(/^[a-zA-Z0-9_-]{1,64}$/.test(id));
+  // Reserved identifiers are bound to audio distributed with Mosaic.
+  // They never resolve to an external artist or URL.
+  if (id.startsWith("mosaic_original_")) {
+    const recording = id === "mosaic_original_blue"
+      ? ["Blue Hour", 92000] as const
+      : id === "mosaic_original_window"
+      ? ["Window Seat", 84000] as const
+      : null;
+    eligible(recording);
+    return {
+      title: recording[0],
+      artist: "Mosaic Studio",
+      duration_ms: recording[1],
+      original: id,
+      expires_at: new Date(Date.now() + 300000).toISOString(),
+    };
+  }
   const grant = review(catalogRights(rt), id, personal);
   eligible(grant);
   const url = new URL("https://api.audius.co/v1/tracks/" + id);

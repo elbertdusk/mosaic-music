@@ -52,6 +52,16 @@ async function cleanup(rt: Runtime) {
 }
 
 export async function worker(rt: Runtime, req: Request, input: Fields) {
+  if (input.task === "deliver") {
+    // An opaque, single-use wake-up. The caller cannot choose the recipient,
+    // event, FCM content or any privileged worker operation.
+    fields(input, ["task", "job"]);
+    valid(uuid(input.job));
+    enabled(rt, "MOSAIC_PUSH_ENABLED");
+    const targets = await api(rt).rpc("claim_push", { p_job: input.job });
+    await notify(rt, targets);
+    return { received: true };
+  }
   authenticate(rt, req);
   if (input.task === "notify") {
     fields(input, ["task", "notification_id"]);

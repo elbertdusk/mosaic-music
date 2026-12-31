@@ -90,6 +90,22 @@ Deno.test("rejects malformed, oversize, ambiguous and forged requests before any
   check(!m.calls.length);
 });
 
+Deno.test("push wakes reference one job only; replays never reach Google or expose target counts", async () => {
+  const m = mock([]);
+  const wake = { task: "deliver", job: crypto.randomUUID() };
+  await m.invoke(worker, wake, 503, {});
+  m.env.MOSAIC_PUSH_ENABLED = "true";
+  await m.invoke(worker, { ...wake, notification_id: id }, 400, {});
+  await m.invoke(worker, { ...wake, job: "bad" }, 400, {});
+  await m.invoke(worker, { ...wake, task: "revoke" }, 401, {});
+  const response = await m.invoke(worker, wake, 200, {});
+  check(m.calls.length === 1 && m.calls[0].url.pathname.endsWith("/rpc/claim_push"));
+  check(
+    response.received === true && !("accepted" in response) &&
+      !m.reads.includes("FCM_SERVICE_ACCOUNT_JSON"),
+  );
+});
+
 Deno.test("rejects revoked, anonymous, non-Google and throttled calls", async () => {
   for (
     const remote of [
@@ -266,6 +282,82 @@ Deno.test("music admission binds session, fresh provider metadata and independen
   await mock(user, false).invoke(media, personal, 429);
 });
 
+Deno.test("bundled room music needs authentication and exact catalog IDs without external requests", async () => {
+  const track = { provider: "audius", kind: "check", id: "mosaic_original_window" };
+  await mock().invoke(media, track, 401, {});
+  const m = mock(user, true, user, true, user, true);
+  check((await m.invoke(media, track)).shared_playback_allowed === true);
+  const item = await m.invoke(media, { ...track, id: "mosaic_original_blue", kind: "personal" });
+  check(isObject(item.metadata) && item.metadata.duration_ms === 92000);
+  await m.invoke(media, { ...track, id: "mosaic_original_unknown" }, 403);
+  check(m.calls.length === 6);
+});
+
+Deno.test("artist tracks are checked against the requested creator", async () => {
+  const artist = {
+    id: "creator",
+    name: "Artist",
+    handle: "a",
+    profile_picture: {
+      "480x480": "https://creator.audius.co/content/picture",
+      "150x150": "https://cdn.audius.co/small",
+    },
+    track_count: 41,
+    follower_count: 8201,
+    is_available: true,
+    is_deactivated: false,
+  };
+  const track = {
+    id: "song",
+    title: "Track",
+    user: artist,
+    is_available: true,
+    is_unlisted: false,
+    is_stream_gated: false,
+    access: { stream: true },
+  };
+  const req = { provider: "audius", kind: "artistTracks", id: artist.id };
+  const m = mock(user, true, {
+    data: [track, { ...track, user: { ...artist, id: "other" } }, {
+      ...track,
+      id: "gated",
+      is_stream_gated: true,
+    }],
+  });
+  const result = await m.invoke(media, req);
+  check(
+    Array.isArray(result.items) && result.items.length === 2 &&
+      result.items[1].personal_playback_allowed === false &&
+      result.items[0].artist.photo === "https://creator.audius.co/content/picture" &&
+      result.items[0].artist.follower_count === 8201 &&
+      m.calls[2].url.pathname === "/v1/users/creator/tracks" && result.next_offset === null,
+  );
+  const next = mock(
+    user,
+    true,
+    { data: Array(25).fill({ ...track, is_unlisted: true }) },
+    user,
+    true,
+    {
+      data: [{
+        ...track,
+        user: { ...artist, profile_picture: { "150x150": "https://audius.co.example.com/steal" } },
+      }],
+    },
+  );
+  const page = await next.invoke(media, { ...req, offset: 25 });
+  check(
+    Array.isArray(page.items) && page.items.length === 0 && page.next_offset === 50 &&
+      next.calls[2].url.searchParams.get("offset") === "25",
+  );
+  const last = await next.invoke(media, { ...req, offset: 50 });
+  check(
+    Array.isArray(last.items) && last.items[0].artist.photo === null && last.next_offset === null,
+  );
+  await mock().invoke(media, { ...req, offset: -1 }, 400);
+  await mock().invoke(media, { ...req, id: "../x" }, 400);
+});
+
 Deno.test("YouTube limits search to embeddable videos and never returns streams", async () => {
   const m = mock(user, true, {
     items: [{
@@ -360,7 +452,7 @@ Deno.test("notification opt-out or no authorized devices skips Google entirely",
   check(!m.reads.includes("FCM_SERVICE_ACCOUNT_JSON"));
 });
 
-Deno.test("FCM uses a scoped assertion and sends a private data-only refresh once per device", async () => {
+Deno.test("FCM uses a scoped assertion and sends a generic visible alert once per device", async () => {
   const { publicKey, privateKey } = await generateKeyPair("RS256", { extractable: true });
   const device_token = crypto.randomUUID();
   const access_token = crypto.randomUUID();
@@ -384,7 +476,14 @@ Deno.test("FCM uses a scoped assertion and sends a private data-only refresh onc
   check(
     m.calls.length === 3 && m.calls[2].headers.get("authorization") === "Bearer " + access_token,
   );
-  check(message.token === device_token && !message.notification);
+  check(
+    message.token === device_token && message.notification.title === "Mosaic" &&
+      message.notification.body === "You have new activity.",
+  );
+  check(
+    message.android.notification.visibility === "PRIVATE" &&
+      message.apns.headers["apns-collapse-id"] === "mosaic-activity",
+  );
   check(JSON.stringify(message.data) === '{"type":"notifications_changed"}');
 });
 

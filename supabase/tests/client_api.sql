@@ -31,6 +31,8 @@ begin
  insert into public.direct_messages(sender_id,recipient_id,body) values(a,b,'Hello') returning id into mid;
  perform set_config('request.jwt.claim.sub',b::text,true);
  perform set_config('request.jwt.claims',(claims||jsonb_build_object('session_id',sb))::text,true);
+ if (select count(*) from public.notifications where user_id=b and actor_id=a and kind='friend_activity')<>1
+ then raise exception 'missing friend acceptance'; end if;
  if not exists(select from public.contacts() where id=a and relation='friend' and unread=1) then raise exception 'unread'; end if;
  perform public.read_thread(a);
  if exists(select from public.direct_messages where id=mid and read_at is not null) then raise exception 'hidden receipts exposed'; end if;
