@@ -13,7 +13,7 @@ observed result. **Production-ready** would require evidence from the real
 services, devices, privacy and release processes. No production release is
 certified by this report.
 
-**Development checklist · 14 of 25 gates passed (56%).** Each row has equal
+**Development checklist · 15 of 25 gates passed (60%).** Each row has equal
 weight. Only a demonstrated pass counts. A partial implementation scores
 zero on its outstanding gate. This percentage measures the checks below.
 Feature depth and production risk are assessed separately.
@@ -34,7 +34,7 @@ Feature depth and production risk are assessed separately.
 | 12 | Native toolchain and dependency lock | Pass | Flutter 3.50.4, Dart 3.14.4 and the committed dependency lock resolved on hosted runners. Android uses Java 21. |
 | 13 | Flutter static analysis and automated tests | Pass | On Android, 35 tests passed, including Android configuration checks, the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
 | 14 | Android debug target | Pass | 0.4.0+6 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
-| 15 | iOS compile target | Pending | 0.4.0 macOS runner queued at the last check. Prior 0.3.0 evidence is listed below. |
+| 15 | iOS compile target | Pass | All 35 tests passed on macOS. Xcode 26.6 built the unsigned 0.4.0 iPhoneOS application and CI checked its bundle identifier. |
 | 16 | Google authentication on phones | Open | Match the APK package and SHA-1 to the Android OAuth client. Confirm Web ID, iOS client, test user and Supabase audiences. Verify system selection, session exchange, recovery, logout and resume on both platforms. |
 | 17 | Hosted app with two identities | Open | Exercise actual Realtime delivery, social privacy, storage isolation and multi-activity rooms with two test users. |
 | 18 | Voice in a live room | Blocked | Revoke the previously exposed LiveKit pair, verify the replacement and test join, interruption, mute, kick and immediate removal. |
@@ -62,7 +62,10 @@ Feature depth and production risk are assessed separately.
   `106332a99aaaeedd2eab469c7c216bd49880243775fc6b80744bf0118345a514`.
   The physical Infinix and account picker still need testing.
 - [iOS run](https://github.com/elbertdusk/mosaic-music/actions/runs/52879907009)
-  was queued at the last check. No new iOS result is counted.
+  initially ended before macOS execution. A retry on the same commit
+  passed analysis with 28 informational items, all 35 Flutter tests and
+  the unsigned Xcode 26.6 iPhoneOS build. The bundle ID check passed.
+  There is no signed IPA, TestFlight distribution or physical iPhone result.
 - [Backend contracts](https://github.com/elbertdusk/mosaic-music/actions/runs/52881492147)
   passed. The disposable PostgreSQL 17 cluster passed 14 rollback suites,
   three concurrency scenarios and scheduler simulations. The event test
