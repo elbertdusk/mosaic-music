@@ -340,15 +340,30 @@ Future<bool> _subscribe(String id) async {
       status != AuthorizationStatus.provisional) {
     return false;
   }
-  if (Platform.isIOS && await messaging.getAPNSToken() == null) return false;
+  if (Platform.isIOS) {
+    // APNs registration can lag behind the first permission grant.
+    for (var attempt = 0; await messaging.getAPNSToken() == null; attempt++) {
+      if (attempt >= 8) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+  }
+  final client = Supabase.instance.client;
+  if (client.auth.currentUser?.id != id) return false;
   await messaging.setAutoInitEnabled(true);
   final token = await messaging.getToken();
   if (token == null || Supabase.instance.client.auth.currentUser?.id != id) {
     return false;
   }
   await _tokenChanges?.cancel();
+  if (client.auth.currentUser?.id != id) return false;
   _subscribedUser = id;
-  await _register(id, token);
+  try {
+    await _register(id, token);
+  } catch (_) {
+    if (_subscribedUser == id) _subscribedUser = null;
+    rethrow;
+  }
+  if (client.auth.currentUser?.id != id || _subscribedUser != id) return false;
   _tokenChanges = messaging.onTokenRefresh.listen((value) async {
     try {
       await _register(id, value);
@@ -360,17 +375,44 @@ Future<bool> _subscribe(String id) async {
   return true;
 }
 
-/// Call only after an explicit settings action by the signed-in user.
+String _promptKey(String id) => 'mosaic.push.choice.$id';
+
+Future<bool> shouldOfferPush(String id) async {
+  if (!pushAvailable || Supabase.instance.client.auth.currentUser?.id != id)
+    return false;
+  return await _storage.read(key: 'mosaic.push.user') != id &&
+      await _storage.read(key: _promptKey(id)) == null;
+}
+
+Future<void> skipPushOffer(String id) =>
+    _storage.write(key: _promptKey(id), value: 'dismissed');
+
+Future<bool> pushPermissionGranted() async {
+  final mode =
+      (await _messaging?.getNotificationSettings())?.authorizationStatus;
+  return mode == AuthorizationStatus.authorized ||
+      mode == AuthorizationStatus.provisional;
+}
+
+/// Called only after a signed-in user chooses to receive alerts.
 Future<bool> enablePushNotifications() async {
   final messaging = _messaging;
   if (messaging == null) return false;
   final id = Supabase.instance.client.auth.currentUser?.id;
   if (id == null) return false;
   try {
-    await messaging.requestPermission();
-    return await _subscribe(id);
+    if (!await pushPermissionGranted()) {
+      await messaging.requestPermission(alert: true, badge: true, sound: true);
+    }
+    if (Supabase.instance.client.auth.currentUser?.id != id) return false;
+    final ready = await _subscribe(id);
+    if (ready) {
+      await _storage.delete(key: _promptKey(id));
+    }
+    return ready;
   } catch (_) {
-    await _clearLocalPush();
+    if (Supabase.instance.client.auth.currentUser?.id == id)
+      await _clearLocalPush();
     return false;
   }
 }
@@ -389,12 +431,14 @@ Future<void> _clearLocalPush() async {
 }
 
 /// Revoke the server binding while the session is still authenticated.
-Future<void> disablePushNotifications() async {
+Future<void> disablePushNotifications({bool signingOut = false}) async {
   if (_messaging == null) return;
+  final id = Supabase.instance.client.auth.currentUser?.id;
   try {
     await Supabase.instance.client.rpc('unregister_push_device');
   } finally {
     await _clearLocalPush();
+    if (!signingOut && id != null) await skipPushOffer(id);
   }
 }
 

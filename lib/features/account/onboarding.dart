@@ -18,6 +18,7 @@ import 'package:native_liquid_glass/native_liquid_glass.dart' as ng;
 import '../../core/design.dart';
 import '../media/artist_portrait.dart';
 import '../../core/platform.dart';
+import '../../core/app_prompts.dart';
 
 class _SetupDialog extends StatefulWidget {
   const _SetupDialog();
@@ -600,6 +601,7 @@ class _OnboardingState extends State<Onboarding> {
       try {
         await vault.delete(key: key);
       } catch (_) {}
+      if (mounted) await offerNotifications(context, owner);
       if (mounted) await widget.onFinish();
     } on PostgrestException catch (e) {
       if (!mounted) return;

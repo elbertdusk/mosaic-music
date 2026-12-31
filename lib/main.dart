@@ -18,6 +18,7 @@ import 'core/android_google_setup.dart';
 import 'core/data.dart';
 import 'core/design.dart';
 import 'core/platform.dart';
+import 'core/app_prompts.dart';
 import 'core/google_identity.dart';
 import 'core/session.dart';
 import 'features/account/onboarding.dart';
@@ -293,7 +294,7 @@ class _GateState extends ConsumerState<_Gate> {
       activeRoom.value = null;
     }
     try {
-      await disablePushNotifications();
+      await disablePushNotifications(signingOut: true);
     } catch (_) {}
     await db.auth.signOut(scope: SignOutScope.local);
     await clearGoogleSelection();
@@ -424,6 +425,19 @@ class _HomeState extends ConsumerState<HomeShell> {
     } catch (_) {}
   }
 
+  bool checkingPrompts = false;
+  Future<void> checkPrompts() async {
+    if (!mounted || checkingPrompts || activeRoom.value != null) return;
+    checkingPrompts = true;
+    try {
+      await resumePushOffer(widget.account.id);
+      if (mounted) await offerNotifications(context, widget.account.id);
+      if (mounted) await checkForUpdate(context);
+    } finally {
+      checkingPrompts = false;
+    }
+  }
+
   void refresh() {
     if (!mounted) return;
     ref.invalidate(directoryProvider);
@@ -441,12 +455,15 @@ class _HomeState extends ConsumerState<HomeShell> {
     opens = pushOpens.listen((_) => unawaited(openAlerts()));
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (await initialPushOpen()) await openAlerts();
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await checkPrompts();
     });
     push = pushUpdates.listen((_) => refresh());
     unawaited(presence(true));
     listener = AppLifecycleListener(
       onResume: () {
         refresh();
+        unawaited(checkPrompts());
         unawaited(presence(true));
       },
       onPause: () => unawaited(presence(false)),
