@@ -15,9 +15,9 @@ music, push delivery and cleanup depends on separate service gates.
 - [Room admission, reconnect and shared queues](docs/rooms.md)
 - [Edge APIs, worker setup and provider limits](docs/services.md)
 
-## Android internal build 0.3.0
+## Android internal build 0.4.0
 
-The [private ARM build](docs/mobile.md#preconfigured-android-build-030)
+The [private ARM build](docs/mobile.md#preconfigured-android-build-040)
 opens the Google account selector directly. Public CI artifacts contain no
 client configuration. The development build still requires a matching
 Android OAuth registration and allowed audience. Check the
@@ -45,9 +45,14 @@ in the mobile guide. iOS additionally requires the reversed Google scheme.
 Keep provider secrets on the server.
 
 Complete onboarding and navigate between Home, Explore, Messages and
-Profile. The separate plus button creates a room. Open Music from Home
+Profile. The separate plus button creates a room. Home → Join room accepts a room ID,
+a Mosaic link or an existing invitation. Explore searches room names.
+Messages includes active friends, chat previews, a separate requests inbox
+and swipe-to-reply. Open Music from Home
 or Explore to find artists and songs, save tracks locally, play an approved
-recording or request shared listening in the active session. A second test account is needed for multiplayer verification.
+recording or request shared listening in the active session. Choose Artists for profile images and paginated public releases. Two
+Mosaic Studio originals ship in the app. See the [0.4.0 test plan](docs/verification-040.md)
+for account, push and multi-device verification.
 The Android debug APK is available under **Artifacts** on a successful
 [Mosaic Android run](https://github.com/elbertdusk/mosaic-music/actions/workflows/mobile-probe.yml).
 The `mosaic-android-debug` artifact expires after one day. CI uses a temporary

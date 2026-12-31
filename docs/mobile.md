@@ -88,7 +88,11 @@ The Google SDK on iOS needs its own reversed client scheme.
    accepted audiences in Supabase. A generic unsigned build tests compilation
    only. Verify sign-in on a provisioned iPhone.
 
-### Preconfigured Android build 0.3.0
+### Preconfigured Android build 0.4.0
+
+The private build includes a separate minimal Firebase options asset.
+Android initializes Firebase even if an FCM notification launches the process
+before Flutter. Enabling push is an explicit per-account action.
 
 The privately signed ARM build loads two public identifiers from a bundled
 asset before initializing Supabase. It ignores values saved by earlier debug
@@ -118,7 +122,7 @@ Use a separate production project and release signer for store releases.
    `apksigner verify`.
 3. Outside Git, create a private JSON file containing only
    `GOOGLE_WEB_CLIENT_ID` and `SUPABASE_PUBLISHABLE_KEY`. Run
-   `python3 tools/android/configure_internal.py TEMPLATE.apk PRIVATE.json UNSIGNED.apk SHA256`
+   `python3 tools/android/configure_internal.py TEMPLATE.apk PRIVATE.json UNSIGNED.apk SHA256 --firebase /private/google-services.json`
    with absolute paths outside this repository. These identifiers can be
    extracted from the distributed APK. Never include a privileged key.
 4. Use Android build-tools `zipalign -P 16 -c 4 UNSIGNED.apk` to check
@@ -323,6 +327,8 @@ for Android arm64, iOS arm64 and Linux x64 passed HTTPS and SHA-256 checks.
 This checks downloads only. No LiveKit credential was used. Verify rotation
 of the previously exposed LiveKit secret before enabling voice.
 
-Neither Firebase file was present in the checkout. The local Python suite
-uses synthetic fixtures. Live Google login, APNs, FCM delivery, device
-signing and production provisioning require separate verification.
+The two development Firebase exports matched their project and application
+identifiers. Neither file belongs in Git. The supplied Android export included
+a Web client, without an Android OAuth certificate entry. The iOS export
+lacked CLIENT_ID. Check those registrations separately. APNs, FCM delivery,
+device login and production provisioning require real-device verification.

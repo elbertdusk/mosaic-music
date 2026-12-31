@@ -1,6 +1,6 @@
 # Mosaic development contracts
 
-The 18 SQL migrations are ordered by their hosted versions. Keep applied history
+The 19 SQL migrations are ordered by their hosted versions. Keep applied history
 immutable. The original eight files define the foundation, private room storage,
 social graph, hybrid permissions, lifecycle, capacity, feature controls and
 private account guards. Later files extend the same objects.
@@ -30,12 +30,12 @@ and [readiness](../docs/readiness.md) for evidence and activation gates.
 | Area | Implemented in development | Remaining work |
 | --- | --- | --- |
 | Voice | Open or stage, hands, promotion, microphone intent, speaker limits, push-to-talk, deafen, output switch, individual volume and activity. Voice admission validates the session. Existing grants enter a revocation queue on access changes. | Rotate the old pair, validate immediate removal and retries. Test route changes, supported suppression, priority and background transitions on physical devices. |
-| Music | Audius artist and track search, local saved songs, personal listening, separate per-item room and personal rights checks, approvals, limits, votes, revisioned controls, resync, shared playlist snapshots and background handler with lock-screen actions. | Establish provider and recording rights, test entitlement renewal, audio focus and multi-device drift. Advance, shuffle and repeat use controller actions. |
+| Music | Artist photo and profile search, creator-bound paginated public tracks, two bundled recordings, local saved songs, personal listening, separate per-item room and personal rights checks, approvals, limits, votes, revisioned controls, resync, shared playlist snapshots and background handler with lock-screen actions. | Establish provider and recording rights, test entitlement renewal, audio focus and multi-device drift. Advance, shuffle and repeat use controller actions. |
 | YouTube | Metadata search, eligibility check, visible official IFrame, local viewing and follow modes, protected queue controls. | Verify embed and quota behavior on both devices. No extraction, hidden playback or backgrounding. |
 | Files | Private upload reservation, 10,000,000-byte ceiling, configurable smaller limits, expiry and download policy. Images, static PDF subset, plain text, MP4, M4A and PCM WAV. Presentation state includes page, zoom and point annotations. | Malware scanning, metadata stripping, additional document formats, renderer hardening and approved Storage deletion tests. Unsupported or download-disabled originals stay inaccessible. |
 | Privacy | Friends-only profile and DM defaults, blocks, mutual friendship, request approval, visibility, private birthday, short-lived presence and typing. Minors have additional audience limits. | Independent age assurance, safeguarding review and device-level privacy tests. Presence never determines room exit. |
 | Messages | Room and DM text, emoji, replies, reactions, edits, removal, pins, search of loaded history, disappearing messages, themes, room mentions and optional DM receipts. Forwarding copies only the sender's durable text to another accepted friend. | Private attachment and voice-note delivery, GIF and sticker catalogs, full-history search and retention operations. |
-| Notifications | Inbox events, read markers, category and room settings, quiet hours, mute, DND, preview, sound and vibration preferences. Push registration is session-bound. Optional dispatch and FCM HTTP v1 send data-only refreshes. | Configure native files, APNs and the sender, test opt-in, deduplication, device ownership, token replacement and native presentation. |
+| Notifications | Inbox events, read markers, category and room settings, quiet hours, mute, DND, preview, sound and vibration preferences. Push registration is session-bound. An acceptance alert complements incoming requests. One-time, recipient-independent dispatch IDs trigger FCM HTTP v1 alerts with generic visible text. | Configure APNs and the sender, test opt-in, deduplication, device ownership, token replacement and native presentation. |
 | Moderation | Room hierarchy, kick, ban, mute, timeout, filters, throttling, report submission, appeal workflow, device list and a time-limited review queue. | Operational escalation, review access governance, abuse monitoring, account recovery and supervised rollout. |
 
 ## Safety review
@@ -56,7 +56,10 @@ in `mosaic_private.review_log`. No external escalation destination is configured
 
 ## Operational gates
 
-[Worker dispatch](operations/prepare_dispatch.sql) and
-[retry and cleanup schedules](operations/prepare_schedules.sql) are optional,
-separately installed scripts. They prepare disabled triggers and jobs. The
-migration path never enables networking, deletion, billing or provider access.
+The development [push migration](migrations/20261231014110_friend_acceptance_and_push.sql)
+uses pg_net and single-use job IDs. Only an authenticated service role can
+claim the private job. Do not install the legacy dispatch script on this
+project. The existing [retry and cleanup scripts](operations/prepare_schedules.sql)
+require private database queues and remain disabled. LiveKit key rotation
+and cleanup authorization are separate requirements. See the
+[operational checks](../docs/verification-040.md).

@@ -34,9 +34,15 @@ non-idempotent uploads after timeouts until room state has been reconciled.
 ## Provider boundaries
 
 - Search accepts 2–100 characters after trimming. Audius defaults to
-  `kind: track` and also supports `artist`. The catalog uses the public
+  `kind: track` and also supports `artist`. Artist entries include the public
+  handle, verification flag, bio, counts and a sanitized HTTPS photo URL if
+  available. Request `kind: artistTracks` with an artist `id`, provider
+  `audius` and numeric `offset` instead of a query for public releases.
+  This endpoint includes catalog-only releases. Match each track's own user
+  ID. Advance by the returned `next_offset` even if the filtered page is
+  empty. A null offset ends the list. The catalog uses the public
   app identifier from `AUDIUS_API_KEY` in the SDK's `api_key` query parameter.
-  Do not put a delegated bearer credential there. Track results omit gated,
+  Do not put a delegated bearer credential there. Track search omits gated,
   unavailable, unlisted and access-denied items, expose the reported license
   if present and return two advisory flags, `personal_playback_allowed` and
   `shared_playback_allowed`. Missing reviews, unknown metadata or malformed
@@ -101,6 +107,12 @@ and stops on expiry, authorization loss, completion, explicit stop or logout.
 UI controls use Music as the category and credit the artist. Confirm current
 provider attribution requirements before public distribution.
 
+Bundled titles use two fixed media IDs in the existing music queue. Requests
+use the normal authorization path. Version 0.4.0 sends `originals: 1`
+on playback calls. For these two IDs the response binds a local asset by ID,
+never a path or URL. Older listeners receive an unavailable response.
+Third-party tracks always require their own review.
+
 ## Room files
 
 Use `image/jpeg`, `image/png`, `image/webp`, `application/pdf`, `text/plain`,
@@ -134,7 +146,8 @@ rights verification and abuse review are complete.
 
 ## Trusted worker
 
-`mosaic-worker` is a separate machine endpoint. It uses a dedicated random
+`mosaic-worker` is a separate machine endpoint. Automatic delivery takes
+only a one-time job ID. The other three operations use a dedicated random
 `MOSAIC_WORKER_SECRET` in `x-mosaic-worker` with constant-time comparison.
 Gateway JWT checks are disabled **only** here. A user JWT or an API key
 alone cannot authorize a job. Keep the worker credential out of clients and
@@ -146,39 +159,33 @@ binding. The handler accepts neither an arbitrary target nor a file path.
 | --- | --- | --- |
 | `{"task":"revoke"}` | Confirmed LiveKit rotation | Reads up to ten pending DB revocations. Removes each participant with a room-specific admin grant and revocation timestamp. Acknowledges success or a structured provider `not_found`. |
 | `{"task":"cleanup"}` | `MOSAIC_CLEANUP_ENABLED` | Claims up to ten expired or abandoned objects, verifies canonical paths, removes them through Storage and requests SQL acknowledgement only after HTTP success. SQL verifies absence. Failed claims become eligible again after five minutes. |
+| `task: deliver` and `job` | `MOSAIC_PUSH_ENABLED` and an unexpired job | The service-only claim consumes a job atomically. It checks unread state, recipient eligibility and device bindings. Returns a generic acknowledgement without disclosing device counts. |
 | `task: notify` and `notification_id` | `MOSAIC_PUSH_ENABLED` | Resolves eligible private device bindings through `notification_targets` and sends one generic refresh per distinct target via FCM HTTP v1. Returns an accepted count. |
 
 A trusted producer must verify content access and recipient eligibility before
 creating notifications. Bind device tokens only after verifying the device
 and current session. The worker checks unread, recent events, active sessions,
 room or invite eligibility, moderation and notification preferences in SQL.
-Each invocation addresses up to five sessions. A data-only refresh carries
+Each invocation addresses up to five sessions. A generic visible alert carries
 no message, room or account information. Clients must fetch content again
-under RLS. A successful response indicates FCM acceptance. Device receipt,
+under RLS. Automatic wake-up acknowledgements are intentionally opaque.
+Only an explicit sender acceptance count establishes FCM acceptance. Device receipt,
 presentation, token refresh, invalid-token pruning, APNs and deduplication
 across retries still need end-to-end tests and integration.
 
-### Optional immediate dispatch
+### Immediate dispatch
 
-[Prepare dispatch](../supabase/operations/prepare_dispatch.sql) installs two
-disabled triggers in one transaction. It requires pg_net and Vault with
-private queue and secret tables. It never installs extensions or sets a
-credential. Install only after checking the project and confirming that
-neither trigger exists. Bind the same dedicated worker credential in Vault
-and Edge secrets. Test on isolated fixtures first.
+The development migration enables a pg_net wake-up on eligible new
+notifications. The queue contains an opaque random job ID and a fixed task.
+A device token, target account, message or worker credential must never enter
+the queue. The worker accepts each job once for 90 seconds. No client can
+select the recipient or grant itself delivery. A failed attempt leaves the
+inbox available under RLS. Automatic retries and delivery guarantees remain
+open. See [sender activation](verification-040.md).
 
-- After verifying LiveKit rotation and participant removal, an operator
-  can enable `mosaic_dispatch_revocation` on `mosaic_private.voice_leases`.
-  Each transition into the pending state requests a bounded revocation drain.
-  Keep the retry job and monitor the oldest pending lease.
-- After sender setup and device enrollment, enable
-  `mosaic_dispatch_notification` on `public.notifications` only for approved
-  delivery testing. The function skips ineligible targets and the worker
-  rechecks preferences and blocks. Notifications remain in the inbox when
-  push is unavailable. No background retry guarantee exists for a failed push.
-
-Both use asynchronous post-commit delivery. Disable the affected trigger and
-its Edge flag if testing fails. Never expose Vault values in database jobs.
+Do not apply the legacy prepare_dispatch.sql on this project. The network
+queue is unsuitable for secret-bearing calls. Voice revocations and cleanup
+remain disabled pending a private transport and separate approval.
 
 ## Activation and verification
 

@@ -1,6 +1,6 @@
 # Mosaic development readiness
 
-Assessment date 2026-12-30 UTC. Scope covers the development backend,
+Assessment date 2026-12-31 UTC. Scope covers the development backend,
 Flutter application and reproducible native builds. The branch is
 [`setup/mosaic-flutter`](https://github.com/elbertdusk/mosaic-music/tree/setup/mosaic-flutter).
 The default branch was left at `05568c3`. No paid services were enabled.
@@ -13,7 +13,7 @@ observed result. **Production-ready** would require evidence from the real
 services, devices, privacy and release processes. No production release is
 certified by this report.
 
-**Development checklist · 15 of 25 gates passed (60%).** Each row has equal
+**Development checklist · 14 of 25 gates passed (56%).** Each row has equal
 weight. Only a demonstrated pass counts. A partial implementation scores
 zero on its outstanding gate. This percentage measures the checks below.
 Feature depth and production risk are assessed separately.
@@ -22,31 +22,73 @@ Feature depth and production risk are assessed separately.
 | --- | --- | --- | --- |
 | 1 | Repository and development branch | Pass | Local checkout matched the GitHub branch. Verified the two branch refs. |
 | 2 | Existing project and region | Pass | `mosaic-dev`, `axtmeyundmvaunyfxkjt`, Singapore, PostgreSQL 17.12, active and healthy. |
-| 3 | Migration history | Pass | All 18 hosted versions, names and statement checksums matched Git after trimming boundary newlines. The original eight remain intact. |
-| 4 | Database boundaries | Pass | Six read-only [checks](../supabase/check.sql) passed on development. 30 public and 9 private tables have RLS. Both buckets are private. |
+| 3 | Migration history | Pass | All 19 hosted versions and migration names match Git. The original eight remain intact. |
+| 4 | Database boundaries | Pass | Six read-only [checks](../supabase/check.sql) passed on development. 30 public and 10 private tables have RLS. Both buckets are private. |
 | 5 | Room lifecycle and access | Pass | Isolated PostgreSQL tests cover permissions, temporary exit, permanent retention, capacity, reconnect generations and bans. |
 | 6 | Multi-client contention | Pass | Three concurrent PostgreSQL tests cover the final seat, queue slot and speaker slot. |
 | 7 | Account, chat, safety and files | Pass | SQL suites cover privacy defaults, requests, expiry, edit rights, restricted forwarding, reviewer conflicts, storage isolation and notification blocks. |
 | 8 | Edge deployment parity | Pass | Five active handlers matched local deployed source files and gateway settings. |
-| 9 | Edge contract and failure handling | Pass | 24 Deno tests with synthetic providers passed, including rights and rotation gates. |
-| 10 | Worker scheduling and dispatch guards | Pass | Simulated extension tests verify inactive defaults, eligibility filtering, event shapes and duplicate protection. |
-| 11 | Configuration and repository checks | Pass | Seven authentication, iOS client and internal packaging checks, six Firebase configuration tests, actionlint and redacted Gitleaks scans passed. |
+| 9 | Edge contract and failure handling | Pass | 28 Deno tests with synthetic providers passed, including rights and rotation gates. |
+| 10 | Worker scheduling and dispatch guards | Pass | Simulated extension tests cover the active one-time push trigger, private eligibility, replay protection and disabled legacy schedules. |
+| 11 | Configuration and repository checks | Pass | Eight authentication, iOS client and internal packaging checks, six Firebase configuration tests, actionlint and redacted Gitleaks scans passed. |
 | 12 | Native toolchain and dependency lock | Pass | Flutter 3.50.4, Dart 3.14.4 and the committed dependency lock resolved on hosted runners. Android uses Java 21. |
-| 13 | Flutter static analysis and automated tests | Pass | On Android, 32 tests passed, including Android configuration checks, the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
-| 14 | Android debug target | Pass | 0.3.0+5 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
-| 15 | iOS compile target | Pass | Xcode 26.6 produced the unsigned iPhoneOS app and CI verified its bundle ID. |
+| 13 | Flutter static analysis and automated tests | Pass | On Android, 35 tests passed, including Android configuration checks, the Google picker contract, cancellation, cold-start particles, five destinations, draft retention and four layout sizes. Zero analyzer errors or warnings. |
+| 14 | Android debug target | Pass | 0.4.0+6 built. Installed and restored the same activity and process on an API 30 emulator. Verified the development download separately after signing. |
+| 15 | iOS compile target | Pending | 0.4.0 macOS runner queued at the last check. Prior 0.3.0 evidence is listed below. |
 | 16 | Google authentication on phones | Open | Match the APK package and SHA-1 to the Android OAuth client. Confirm Web ID, iOS client, test user and Supabase audiences. Verify system selection, session exchange, recovery, logout and resume on both platforms. |
 | 17 | Hosted app with two identities | Open | Exercise actual Realtime delivery, social privacy, storage isolation and multi-activity rooms with two test users. |
 | 18 | Voice in a live room | Blocked | Revoke the previously exposed LiveKit pair, verify the replacement and test join, interruption, mute, kick and immediate removal. |
 | 19 | Authorized background music | Blocked | Confirm Audius terms, recording rights, grant expiry and listener access. Test audio focus, drift, background and lock screen controls. |
 | 20 | YouTube on real devices | Open | Verify the Data API, current quota, embed eligibility, official player visibility and pause on every background transition. |
-| 21 | Firebase, FCM and APNs | Blocked | Both native Firebase files were missing. Verify sender permissions, APNs provisioning, token rotation, consent and actual delivery. |
+| 21 | Firebase, FCM and APNs | Blocked | Both native Firebase files matched. No confirmed server sender setup or device delivery. Verify sender permissions, APNs provisioning, token rotation, consent and actual delivery. |
 | 22 | Live worker operations | Open | Trusted all-transport disconnect events, retry jobs, voice removal and approved physical cleanup still require activation and provider testing. |
 | 23 | Security and safeguarding | Open | Review minors, staff access, abuse response, account recovery, uploads, third-party content and data retention before public onboarding. |
 | 24 | Device quality and feature coverage | Open | Verify original artwork, accessibility, frame times, audio routes and load. Complete outstanding rich messaging and media work in the [module inventory](../supabase/MODULES.md). |
 | 25 | Distribution | Open | Release signing, provisioning, production isolation, App Store login compliance, platform disclosures and store review have not been completed. |
 
-## 0.3.0 internal build
+## 0.4.0 internal build
+
+- [Android run](https://github.com/elbertdusk/mosaic-music/actions/runs/52879907021)
+  at `1c9271d` passed 35 tests and built the unconfigured debug and ARM
+  templates. The analyzer reported 28 informational findings, mainly
+  bracing, deprecated FCM token methods and a context guard. The CI debug
+  APK passed installation and foreground return on an Android 11 emulator.
+  This exercise did not authenticate a Google user.
+- The private ARM download is 53,282,840 bytes. It includes the public mobile
+  settings, the minimum Firebase client fields and both recordings. All 429
+  original non-signature entries and compression methods matched the verified
+  CI build. The signer matches 0.3.0. Android API 24, 28, 30, 35 and 36
+  signature checks passed. The SHA-256 of the private signed APK is
+  `106332a99aaaeedd2eab469c7c216bd49880243775fc6b80744bf0118345a514`.
+  The physical Infinix and account picker still need testing.
+- [iOS run](https://github.com/elbertdusk/mosaic-music/actions/runs/52879907009)
+  was queued at the last check. No new iOS result is counted.
+- [Backend contracts](https://github.com/elbertdusk/mosaic-music/actions/runs/52881492147)
+  passed. The disposable PostgreSQL 17 cluster passed 14 rollback suites,
+  three concurrency scenarios and scheduler simulations. The event test
+  generated requests, acceptance, DM, invitations, sessions, room chat
+  and mentions. It checked DND, mentions-only and category mutes. The Edge
+  tests used simulated upstream responses. They never fetched audio.
+- The additive migration `20261231014110` is active on mosaic-dev. No reset
+  or replay occurred. The initial secret-based dispatch guard rejected a
+  queue readable by client roles. The transaction rolled back. The deployed
+  flow posts an opaque job ID instead. Verified that the notification and
+  friendship triggers are enabled, the private claim RPC is denied to
+  authenticated clients, and all six hosted checks pass.
+- Read-back confirmed the local code and flags for all five application
+  handlers, including media, playback and worker version 3. The mobile
+  exports match the project identity and the Web client matches Android.
+  The signing registration and public Google audience require independent
+  confirmation. At audit time no push devices were registered. The sender
+  secrets cannot be verified by the available connector. A restricted
+  outbound policy denied direct Auth and catalog checks from this workspace.
+  [Verification steps](verification-040.md) cover these remaining gates.
+- Two original AI-generated Mosaic Studio recordings are packaged separately
+  from third-party catalog results. External recordings remain subject to
+  per-item rights and provider checks. No artist discography, licensing,
+  physical push delivery or two-device synchronization has been certified.
+
+## 0.3.0 internal build (historical)
 
 The application now uses four persistent destinations and a separate room
 creation sheet. Record artwork, the spring interaction, the room rail,
